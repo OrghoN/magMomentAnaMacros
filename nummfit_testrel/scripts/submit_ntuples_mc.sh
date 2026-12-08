@@ -11,7 +11,8 @@
 #   source /cvmfs/nova.opensciencegrid.org/novasoft/setup/setup_nova.sh
 #   bash submit_ntuples_mc.sh list                 # print the samples, submit nothing
 #   bash submit_ntuples_mc.sh dry      <sample>    # submit_cafana.py --test: prints the jobsub command only
-#   bash submit_ntuples_mc.sh testsub  <sample>    # --test_submission: ONE job on ONE file
+#   bash submit_ntuples_mc.sh testsub  <sample>    # --test_submission: ONE job on ONE file; its output goes to
+#                                                   #   /pnfs/nova/scratch/users/$USER/test_jobs/<date>_<time>/ (submit_cafana overrides -o)
 #   bash submit_ntuples_mc.sh real     <sample>    # the real submission for that sample
 #   (<sample> = a name from "list", or "all" for real/dry)
 #
@@ -30,7 +31,9 @@ OUTBASE=/pnfs/nova/scratch/users/$USER/nummfit/mc
 P=prod_caf_R20-11-25-prod5.1reco
 G=nd_genie_N1810j0211a_nonswap_fhc_nova_v08_full
 MEC=YiwenXiao_NueCCMEC_Single_NJobs7500_CAF_NonSwap
-# name | SAM definition | NJOBS (provisional, from the CSV extraction rounds; reset from G1 timing)
+# name | SAM definition | NJOBS. Snapshot sizes (2026-12-08): overlay ~14.9k files, nd_nominal 222k,
+# nd shifted ~77-79k, mec 7.3k. At <= 20 s/file (G1 timing, incl. the compile) that is <= 20 min,
+# <= 74 min, <= 53 min and <= 10 min per job. nd_nominal was 500 (2.5 h/job), now 1000.
 SAMPLES="
 overlay_nominal         $P.g_${G}_v1_nuone_overlay                     250
 overlay_calibup         $P.g_${G}_calibup_v1_nuone_overlay             250
@@ -39,7 +42,7 @@ overlay_ckvup           $P.g_${G}_ckvup_v1_nuone_overlay               250
 overlay_ckvdown         $P.g_${G}_ckvdown_v1_nuone_overlay             250
 overlay_lightlevelup    $P.g_${G}_lightlevelup_v1_nuone_overlay        250
 overlay_lightleveldown  $P.g_${G}_lightleveldown_v1_nuone_overlay      250
-nd_nominal              $P.a_${G}_v1                                   500
+nd_nominal              $P.a_${G}_v1                                   1000
 nd_calibup              $P.e_${G}_calibup_v1_batch2                    500
 nd_calibdown            $P.e_${G}_calibdown_v1_batch2                  500
 nd_ckvup                $P.f_${G}_ckvup_v1_batch2                      500
@@ -91,10 +94,23 @@ echo "$SAMPLES" | while read -r NAME DEF NJOBS; do
     OUT=$OUTBASE/$NAME
     mkdir -p "$OUT" && chmod g+w "$OUT"
     echo "=== $NAME ($MODE): $DEF, $NJOBS jobs -> $OUT"
-    # snapshot recorded so a resubmission can be checked against the same files
-    SNAP=$(samweb take-snapshot "$DEF" 2>/dev/null)
-    [ "$MODE" = real ] && echo "$NAME $DEF snapshot=$SNAP $(date -u +%FT%TZ)" >> "$OUTBASE/SNAPSHOTS.txt"
-    submit_cafana.py -n "$NJOBS" -r "$TAG" --print_jobsub $FLAG \
+    # The jobs read the definition's NEWEST EXISTING SNAPSHOT (-ss -> "cafe -ss"); nothing
+    # re-evaluates the definition. Do NOT "samweb take-snapshot" here: these definitions are built
+    # on "defname: base_nd_mc_full", so a new snapshot re-runs the query over all ND MC and hangs
+    # for many minutes (that was the hang of the 2026-12-08 dry runs). Record the snapshot's file
+    # count instead (read-only, seconds), so the merge (Step 6) and any resubmission can check it.
+    echo "    counting files in def_snapshot (read-only, timeout 120 s) ..."
+    NFILES=$(timeout 120 samweb count-files "def_snapshot $DEF" 2>&1 | tail -1)
+    if [[ "$NFILES" =~ ^[0-9]+$ ]] && [ "$NFILES" -gt 0 ]; then
+        echo "    def_snapshot files: $NFILES  (=> about $(( (NFILES + NJOBS - 1) / NJOBS )) files per job)"
+    else
+        echo "    ERROR: no file count for def_snapshot $DEF: '$NFILES'"
+        echo "    (check the token: htgettoken; or the definition has no snapshot). Skipping $NAME."
+        continue
+    fi
+    [ "$MODE" = real ] && echo "$NAME $DEF def_snapshot_files=$NFILES njobs=$NJOBS $(date -u +%FT%TZ)" >> "$OUTBASE/SNAPSHOTS.txt"
+    echo "    calling submit_cafana.py ($MODE) ..."
+    submit_cafana.py -n "$NJOBS" -r "$TAG" --print_jobsub $FLAG -ss \
         -o "$OUT" --user_tarball "$TARBALL" --lib NuMMFit \
         "$MACRO" "$DEF" "ntuple_${NAME}.root" mc
 done
