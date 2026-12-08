@@ -6,7 +6,7 @@
 # One input FILE per test: the first file of each definition (samweb), opened over xrootd.
 set -u
 SRC=$(cd "$(dirname "$0")/.." && pwd)
-OUT=${G1_OUT:-/exp/nova/data/users/$USER/nummfit/g1}
+OUT=${G1_OUT:-/exp/nova/app/users/oneogi/transformerNuE/nummfit_g1}   # small (one file per test); granted rw
 MACRO=$SRT_PRIVATE_CONTEXT/NuMMFit/macros/MakeNtuple.C
 mkdir -p "$OUT"
 declare -A DEF=(
