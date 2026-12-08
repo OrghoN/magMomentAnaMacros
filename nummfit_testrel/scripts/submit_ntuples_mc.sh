@@ -8,13 +8,20 @@
 #   2. make_tarball.sh has written $TNE/testrel_nummfit.tar.bz2;
 #   3. NJOBS below are set from the G1 timing (target <= 2 h per job).
 #
+# It must run INSIDE the release environment (sl7-nova -t), because submit_cafana.py checks the
+# tag against $SRT_DIST, which only "setup_nova -r <tag>" sets. On the bare AL9 shell it fails with
+# "novasoft location is unspecified, was the ups product setup?" (the 2026-12-08 23:08Z dry runs).
+#
 #   source /cvmfs/nova.opensciencegrid.org/novasoft/setup/setup_nova.sh
-#   bash submit_ntuples_mc.sh list                 # print the samples, submit nothing
-#   bash submit_ntuples_mc.sh dry      <sample>    # submit_cafana.py --test: prints the jobsub command only
-#   bash submit_ntuples_mc.sh testsub  <sample>    # --test_submission: ONE job on ONE file; its output goes to
+#   TNE=/exp/nova/app/users/oneogi/transformerNuE
+#   S=$TNE/magMomentAnaMacros/nummfit_testrel/scripts/submit_ntuples_mc.sh
+#   bash $S list                                                # print the samples, submit nothing (no container needed)
+#   sl7-nova -t $TNE/testrel_nummfit -- bash $S dry      <sample>  # submit_cafana.py --test: prints the jobsub command only
+#   sl7-nova -t $TNE/testrel_nummfit -- bash $S testsub  <sample>  # --test_submission: ONE job on ONE file; its output goes to
 #                                                   #   /pnfs/nova/scratch/users/$USER/test_jobs/<date>_<time>/ (submit_cafana overrides -o)
-#   bash submit_ntuples_mc.sh real     <sample>    # the real submission for that sample
+#   sl7-nova -t $TNE/testrel_nummfit -- bash $S real     <sample>  # the real submission for that sample
 #   (<sample> = a name from "list", or "all" for real/dry)
+# sl7-nova always exits 0: read the log, not the exit code.
 #
 # Every run except "list" writes its full output to
 #   /exp/nova/data/users/oneogi/nummfit/grid_logs/<mode>_<sample>_<UTC time>.log
@@ -80,6 +87,14 @@ if [ "$MODE" != list ]; then
     echo "# expected sha256 (make_tarball.sh): $(cut -c1-64 "$TARBALL.sha256" 2>/dev/null)"
     echo "# log: $LOG"
 fi
+
+# submit_cafana.py needs the release environment (see the header). Stop here, logged, if it is missing.
+if [ "$MODE" != list ] && [ -z "${SRT_DIST:-}" ]; then
+    echo "ERROR: SRT_DIST is not set: not inside the release environment. Run this script as"
+    echo "  sl7-nova -t $TNE/testrel_nummfit -- bash $(readlink -f "$0") $MODE $WHICH"
+    exit 1
+fi
+[ "$MODE" != list ] && echo "# release env: SRT_DIST=$SRT_DIST  submit_cafana.py=$(command -v submit_cafana.py)"
 
 echo "$SAMPLES" | while read -r NAME DEF NJOBS; do
     [ -z "$NAME" ] && continue
