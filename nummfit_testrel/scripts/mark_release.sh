@@ -6,8 +6,8 @@
 # This automates the container part. It does NOT create a release: it uses the existing test
 # release testrel_nummfit, whose base (N26-12-08) is the one the grid tarball was built against.
 #
-# Run in your own GPVM login shell, once before a submission session (and again whenever the
-# tarball is rebuilt):
+# Run in your own GPVM login shell. The marker is a file, so one run holds across shells; rerun
+# only when the tarball is rebuilt (submit_ntuples_mc.sh refuses a marker for another tarball):
 #   source /cvmfs/nova.opensciencegrid.org/novasoft/setup/setup_nova.sh
 #   bash $TNE/magMomentAnaMacros/nummfit_testrel/scripts/mark_release.sh
 #

@@ -19,7 +19,7 @@
 #   source /cvmfs/nova.opensciencegrid.org/novasoft/setup/setup_nova.sh
 #   TNE=/exp/nova/app/users/oneogi/transformerNuE
 #   D=$TNE/magMomentAnaMacros/nummfit_testrel/scripts
-#   bash $D/mark_release.sh                     # once per session / after any tarball rebuild
+#   bash $D/mark_release.sh                     # once, and again after any tarball rebuild
 #   bash $D/submit_ntuples_mc.sh list           # print the samples, submit nothing
 #   bash $D/submit_ntuples_mc.sh dry     <sample>  # submit_cafana.py --test: prints the jobsub command only
 #   bash $D/submit_ntuples_mc.sh testsub <sample>  # --test_submission: ONE job on ONE file; its output goes to
