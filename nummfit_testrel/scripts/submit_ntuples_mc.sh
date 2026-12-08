@@ -15,8 +15,10 @@
 #   bash submit_ntuples_mc.sh real     <sample>    # the real submission for that sample
 #   (<sample> = a name from "list", or "all" for real/dry)
 #
-# Do dry + testsub for one sample first and paste the test-job log path into the session; Claude
-# checks it (model loaded, N0 filled, TotalPOT > 0, no auth errors) before any "real".
+# Every run except "list" writes its full output to
+#   /exp/nova/data/users/oneogi/nummfit/grid_logs/<mode>_<sample>_<UTC time>.log
+# Do "dry" first and ask Claude to check that log; then "testsub" (Claude checks its log and the
+# test-job output: model loaded, N0 filled, TotalPOT > 0, no auth errors) before any "real".
 # =============================================================================================
 set -u
 TNE=/exp/nova/app/users/oneogi/transformerNuE
@@ -62,6 +64,19 @@ MODE=${1:-list}; WHICH=${2:-}
 [ "$MODE" != list ] && [ -z "$WHICH" ] && { echo "give a sample name (or all)"; exit 1; }
 [ "$MODE" = testsub ] && [ "$WHICH" = all ] && { echo "testsub one sample at a time"; exit 1; }
 [ "$MODE" != list ] && [ ! -f "$TARBALL" ] && { echo "missing $TARBALL (run make_tarball.sh)"; exit 1; }
+
+# Every dry/testsub/real run is logged automatically (screen output too), so Claude can check it:
+#   /exp/nova/data/users/oneogi/nummfit/grid_logs/<mode>_<sample>_<UTC time>.log
+if [ "$MODE" != list ]; then
+    LOGDIR=/exp/nova/data/users/oneogi/nummfit/grid_logs
+    mkdir -p "$LOGDIR"
+    LOG=$LOGDIR/${MODE}_${WHICH}_$(date -u +%Y%m%dT%H%M%SZ).log
+    exec > >(tee -a "$LOG") 2>&1
+    echo "# submit_ntuples_mc.sh $MODE $WHICH  $(date -u +%FT%TZ)  user=$USER host=$(hostname)"
+    echo "# tag=$TAG  tarball=$TARBALL  sha256=$(sha256sum "$TARBALL" | cut -c1-64)"
+    echo "# expected sha256 (make_tarball.sh): $(cut -c1-64 "$TARBALL.sha256" 2>/dev/null)"
+    echo "# log: $LOG"
+fi
 
 echo "$SAMPLES" | while read -r NAME DEF NJOBS; do
     [ -z "$NAME" ] && continue
