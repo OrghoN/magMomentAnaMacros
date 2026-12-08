@@ -1,0 +1,50 @@
+{
+ "nuone": {
+  "files": 250,
+  "rows": 2833692,
+  "n_passAnaFull": 964424,
+  "wsum_flux": 1267.0730563729542,
+  "wsum_flux_xsec": 1267.0730563729542,
+  "v1_component": "ibkg",
+  "v1_n": 939041,
+  "v1_wsum": 1244.554627553939
+ },
+ "mec": {
+  "files": 250,
+  "rows": 2501698,
+  "n_passAnaFull": 8359,
+  "wsum_flux": 9.262554323919659,
+  "wsum_flux_xsec": 24.521487363188726,
+  "v1_component": "mbkg",
+  "v1_n": 8301,
+  "v1_wsum": 24.501033103718807
+ },
+ "nd": {
+  "files": 500,
+  "rows": 13904955,
+  "n_passAnaFull": 419,
+  "wsum_flux": 170.81118284615636,
+  "wsum_flux_xsec": 175.55800295979765,
+  "v1_component": "obkg",
+  "v1_n": 373,
+  "v1_wsum": 149.8411772872474
+ },
+ "obkg_event_match": {
+  "v1_events": 373,
+  "v1_events_in_window": 373,
+  "v1_dump_files": 30,
+  "v1_wsum": 149.8411772872474,
+  "found_in_csv": 369,
+  "ambiguous": 15,
+  "found_and_pass_ours": 369,
+  "found_fail_ours": 0,
+  "missing": 4,
+  "missing_calE": [
+   2.072,
+   0.399,
+   0.315,
+   1.644
+  ],
+  "ours_pass_not_in_v1": 52
+ }
+}
