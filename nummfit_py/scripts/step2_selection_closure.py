@@ -30,7 +30,7 @@ sys.path.insert(0, ROOT)
 from nummfit import v1ref as r  # noqa: E402
 
 TNE = os.path.dirname(ROOT)
-CSV = os.path.join(TNE, "transformer_ee_csv", "mag_moment_data")
+CSV = "/exp/nova/data/users/oneogi/transformer_ee_csv/mag_moment_data"   # moved from $TNE 2026-12-08 (symlink left)
 SETS = {"nuone": "enhanced_nu-on-e_data", "mec": "nu_e_cc_data", "nd": "nd_background_data"}
 COLS = ["run", "subrun", "evt", "subevt", "shwCalE", "theta", "passAnaFull", "passAnaPresel", "mode",
         "isNuoneSig", "isNueCC", "fluxWgt", "xsecWgt", "nPng", "shwEFrac", "vtxE", "gap"]

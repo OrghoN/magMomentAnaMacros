@@ -79,7 +79,10 @@ def main():
         c["pass"] = bool(sel.sum() > 0 and c["frac_matched"] >= 0.995 and (c["max_w_rel_diff"] or 0) < 1e-4)
         ok &= c["pass"]
         rep["checks"][comp] = c
-    if a.sample == "nd":
+    if a.sample == "nd" and not glob.glob(OBKG_EVT):
+        # v1's event-numbered dumps live in schoate's /pnfs scratch; not readable without that grant
+        rep["checks"]["obkg_evt"] = {"skipped": "no files at " + OBKG_EVT + " (path not granted?)"}
+    elif a.sample == "nd":
         ev = np.concatenate([np.loadtxt(f, ndmin=2).reshape(-1, 5) for f in sorted(glob.glob(OBKG_EVT))
                              if os.path.getsize(f) > 0])
         sel = checks[0][1]
