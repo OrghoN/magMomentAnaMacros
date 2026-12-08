@@ -1,0 +1,34 @@
+# macOS
+.DS_store
+
+# python cache
+*.pyc
+
+# plots
+*.png
+plot
+*.pdf
+
+# numpy
+*.npy
+*.npz
+
+# emacs
+*~
+
+# nohup
+*.out
+
+# compressed files
+*.xz
+*.zip
+
+# saved models
+save
+
+# others
+.env
+sync.bash
+test_script*
+wandb/
+*\#*
