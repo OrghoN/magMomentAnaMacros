@@ -3,26 +3,29 @@
 # MC ntuple grid round (next_steps.md Step 5). MC ONLY: no data definition appears here, and
 # MakeNtuple.C in mc mode aborts on any real-data record.
 #
-# YOU run this, in your own GPVM login shell (NOT inside the Claude session), after:
+# YOU run this, in your own GPVM login shell on the AL9 HOST (NOT inside the Claude session, and
+# NOT inside sl7-nova), after:
 #   1. the test release is built and gate G1 passed (run_g1_tests.sh);
 #   2. make_tarball.sh has written $TNE/testrel_nummfit.tar.bz2;
-#   3. NJOBS below are set from the G1 timing (target <= 2 h per job).
+#   3. NJOBS below are set from the G1 timing (target <= 2 h per job);
+#   4. mark_release.sh has marked the tarball's release (N26-12-08) in the SL7 container.
 #
-# It must run INSIDE the release environment (sl7-nova -t), because submit_cafana.py checks the
-# tag against $SRT_DIST, which only "setup_nova -r <tag>" sets. On the bare AL9 shell it fails with
-# "novasoft location is unspecified, was the ups product setup?" (the 2026-12-08 23:08Z dry runs).
+# Why step 4: the host's submit_cafana.py checks the tag against $SRT_DIST, which only
+# "setup_nova -r <tag>" inside SL7 sets; but jobsub_submit exists only on the host. So the release
+# is set up ("marked") in the container, and submission happens on the host. mark_release.sh
+# records the container's SRT_DIST with the tag and tarball checksum; this script exports only
+# that SRT_DIST, and only if the marker matches the current tag and tarball.
 #
 #   source /cvmfs/nova.opensciencegrid.org/novasoft/setup/setup_nova.sh
 #   TNE=/exp/nova/app/users/oneogi/transformerNuE
-#   S=$TNE/magMomentAnaMacros/nummfit_testrel/scripts/submit_ntuples_mc.sh
-#   bash $S list                                                # print the samples, submit nothing (no container needed)
-#   sl7-nova -t $TNE/testrel_nummfit -- bash $S dry      <sample>  # submit_cafana.py --test: prints the jobsub command only
-#   (testsub/real: BLOCKED until Q1 in next_steps.md is answered; there is no jobsub_submit in the container)
-#   sl7-nova -t $TNE/testrel_nummfit -- bash $S testsub  <sample>  # --test_submission: ONE job on ONE file; its output goes to
-#                                                   #   /pnfs/nova/scratch/users/$USER/test_jobs/<date>_<time>/ (submit_cafana overrides -o)
-#   sl7-nova -t $TNE/testrel_nummfit -- bash $S real     <sample>  # the real submission for that sample
+#   D=$TNE/magMomentAnaMacros/nummfit_testrel/scripts
+#   bash $D/mark_release.sh                     # once per session / after any tarball rebuild
+#   bash $D/submit_ntuples_mc.sh list           # print the samples, submit nothing
+#   bash $D/submit_ntuples_mc.sh dry     <sample>  # submit_cafana.py --test: prints the jobsub command only
+#   bash $D/submit_ntuples_mc.sh testsub <sample>  # --test_submission: ONE job on ONE file; its output goes to
+#                                                  #   /pnfs/nova/scratch/users/$USER/test_jobs/<date>_<time>/ (submit_cafana overrides -o)
+#   bash $D/submit_ntuples_mc.sh real    <sample>  # the real submission for that sample
 #   (<sample> = a name from "list", or "all" for real/dry)
-# sl7-nova always exits 0: read the log, not the exit code.
 #
 # Every run except "list" writes its full output to
 #   /exp/nova/data/users/oneogi/nummfit/grid_logs/<mode>_<sample>_<UTC time>.log
@@ -89,21 +92,29 @@ if [ "$MODE" != list ]; then
     echo "# log: $LOG"
 fi
 
-# submit_cafana.py needs the release environment (see the header). Stop here, logged, if it is missing.
-if [ "$MODE" != list ] && [ -z "${SRT_DIST:-}" ]; then
-    echo "ERROR: SRT_DIST is not set: not inside the release environment. Run this script as"
-    echo "  sl7-nova -t $TNE/testrel_nummfit -- bash $(readlink -f "$0") $MODE $WHICH"
-    exit 1
+# Host route (see the header): refuse inside the container, load SRT_DIST from the release marker.
+if [ "$MODE" != list ]; then
+    if [ -n "${SRT_PRIVATE_CONTEXT:-}" ] || grep -qs "release 7" /etc/redhat-release; then
+        echo "ERROR: run this on the AL9 host, not inside sl7-nova (there is no jobsub_submit in the container)."
+        exit 1
+    fi
+    MARK=/exp/nova/data/users/oneogi/nummfit/grid_logs/release_mark.env
+    MSG="run: bash $(dirname "$(readlink -f "$0")")/mark_release.sh"
+    [ -f "$MARK" ] && [ "$(tail -1 "$MARK")" = MARK_OK ] || { echo "ERROR: no complete release marker $MARK; $MSG"; exit 1; }
+    M_TAG=$(sed -n 's/^TAG=//p' "$MARK"); M_SHA=$(sed -n 's/^TARBALL_SHA256=//p' "$MARK")
+    M_SRT=$(sed -n 's/^SRT_DIST=//p' "$MARK")
+    [ "$M_TAG" = "$TAG" ] || { echo "ERROR: marker is for tag '$M_TAG', the pinned tag is $TAG; $MSG"; exit 1; }
+    [ "$M_SHA" = "$(sha256sum "$TARBALL" | cut -c1-64)" ] || { echo "ERROR: marker is for another tarball (rebuilt?); $MSG"; exit 1; }
+    [ -d "$M_SRT/releases/$TAG" ] || { echo "ERROR: $M_SRT/releases/$TAG no longer exists"; exit 1; }
+    export SRT_DIST=$M_SRT
+    echo "# release marker: $(grep -E '^(TAG|MARKED_AT|MARKED_ON)=' "$MARK" | tr '\n' ' ')"
+    command -v submit_cafana.py >/dev/null || { echo "ERROR: submit_cafana.py not on PATH: source setup_nova.sh first"; exit 1; }
+    if { [ "$MODE" = testsub ] || [ "$MODE" = real ]; } && ! command -v jobsub_submit >/dev/null; then
+        echo "ERROR: jobsub_submit is not on PATH, so '$MODE' cannot submit."; exit 1
+    fi
+    echo "# release env: SRT_DIST=$SRT_DIST  submit_cafana.py=$(command -v submit_cafana.py)  NOVAGRIDUTILS_DIR=${NOVAGRIDUTILS_DIR:-<unset>}"
+    echo "#   jobsub_submit=$(command -v jobsub_submit || echo '<none>')"
 fi
-# testsub/real execute jobsub_submit. Inside the release container it is NOT on PATH (2026-12-08:
-# setup_nova -r N26-12-08 sets up no jobsub), and on the AL9 host submit_cafana.py fails the tag
-# check. No supported route is known yet (next_steps.md H5): stop instead of half-running.
-if { [ "$MODE" = testsub ] || [ "$MODE" = real ]; } && ! command -v jobsub_submit >/dev/null; then
-    echo "ERROR: jobsub_submit is not on PATH in this environment, so '$MODE' cannot submit."
-    echo "  Only 'dry' works inside sl7-nova for now; see next_steps.md H5 (open question Q1)."
-    exit 1
-fi
-[ "$MODE" != list ] && echo "# release env: SRT_DIST=$SRT_DIST  submit_cafana.py=$(command -v submit_cafana.py)"
 
 echo "$SAMPLES" | while read -r NAME DEF NJOBS; do
     [ -z "$NAME" ] && continue
