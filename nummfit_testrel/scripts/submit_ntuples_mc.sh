@@ -17,6 +17,7 @@
 #   S=$TNE/magMomentAnaMacros/nummfit_testrel/scripts/submit_ntuples_mc.sh
 #   bash $S list                                                # print the samples, submit nothing (no container needed)
 #   sl7-nova -t $TNE/testrel_nummfit -- bash $S dry      <sample>  # submit_cafana.py --test: prints the jobsub command only
+#   (testsub/real: BLOCKED until Q1 in next_steps.md is answered; there is no jobsub_submit in the container)
 #   sl7-nova -t $TNE/testrel_nummfit -- bash $S testsub  <sample>  # --test_submission: ONE job on ONE file; its output goes to
 #                                                   #   /pnfs/nova/scratch/users/$USER/test_jobs/<date>_<time>/ (submit_cafana overrides -o)
 #   sl7-nova -t $TNE/testrel_nummfit -- bash $S real     <sample>  # the real submission for that sample
@@ -92,6 +93,14 @@ fi
 if [ "$MODE" != list ] && [ -z "${SRT_DIST:-}" ]; then
     echo "ERROR: SRT_DIST is not set: not inside the release environment. Run this script as"
     echo "  sl7-nova -t $TNE/testrel_nummfit -- bash $(readlink -f "$0") $MODE $WHICH"
+    exit 1
+fi
+# testsub/real execute jobsub_submit. Inside the release container it is NOT on PATH (2026-12-08:
+# setup_nova -r N26-12-08 sets up no jobsub), and on the AL9 host submit_cafana.py fails the tag
+# check. No supported route is known yet (next_steps.md H5): stop instead of half-running.
+if { [ "$MODE" = testsub ] || [ "$MODE" = real ]; } && ! command -v jobsub_submit >/dev/null; then
+    echo "ERROR: jobsub_submit is not on PATH in this environment, so '$MODE' cannot submit."
+    echo "  Only 'dry' works inside sl7-nova for now; see next_steps.md H5 (open question Q1)."
     exit 1
 fi
 [ "$MODE" != list ] && echo "# release env: SRT_DIST=$SRT_DIST  submit_cafana.py=$(command -v submit_cafana.py)"
