@@ -32,3 +32,4 @@ sync.bash
 test_script*
 wandb/
 *\#*
+nummfit_testrel/.build/

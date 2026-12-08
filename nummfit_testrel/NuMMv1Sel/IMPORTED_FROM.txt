@@ -1,0 +1,8 @@
+# Imported 2026-12-08T18:02:44Z from /exp/nova/data/users/schoate/full_box_opening/NuMagMomentAna
+86ee82834a476a3c3400064ea60ce69b520a91beb722cf039d7fdaaad5cb4eff  Cuts/NuMMCuts.h
+f3756ce0c2ccc6db58d4589eb845af6f4453c17d6c662036443f2fd23c85e0fc  Cuts/NuMMCuts.cxx
+f82a1359a4a661ad45bb99dcff87ab5068787959600ae09099a38f9fa906324b  Cuts/NuoneCuts.h
+e857fa8ef9d3a1a5f6075598056aa304081c2129c648a3a45c05d5160bd22bee  Vars/NuoneVars.h
+8002f932ac64234ad3c7ba3f5cd19e2a899e26a847fea57cb557ef4bd90b7276  Vars/NuoneVars.cxx
+973c4481edf1c5e017f405536c301a58fc375d201de3437c56507f3f1239c46a  Vars/NuoneWeights.h
+c9f812139833996a963697b6f55d8738da3aa8dc1a71dbaee4fa5efee10fbad0  Vars/NuoneWeights.cxx
