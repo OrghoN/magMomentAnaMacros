@@ -3,8 +3,10 @@
 
 #include "CAFAna/Cuts/TruthCuts.h"
 #include "CAFAna/Systs/BeamSysts.h"
+#include "CAFAna/Systs/XSecSystLists.h"
 #include "CAFAna/Vars/NuoneVars.h"        // release nuone::kTrueElectronE (training label)
 #include "CAFAna/Vars/Vars.h"
+#include "CAFAna/Weights/NuoneRadCorrWgt.h"   // release nuone::kRadCorrWgt: what v1 actually ran with
 #include "CAFAna/Weights/PPFXWeights.h"
 #include "CAFAna/Weights/XsecTunes.h"
 #include "NuMMv1Sel/Cuts/NuMMCuts.h"
@@ -66,6 +68,18 @@ namespace numm
       const ana::BeamSyst* syst = ana::GetFluxPrincipalsND2020(pc);
       return Var([syst, sigma](const caf::SRProxy* sr) -> double {
         if (sr->mc.nnu < 1) return 1.;
+        double w = 1.;
+        syst->TruthShift(sigma, const_cast<caf::SRNeutrinoProxy*>(&sr->mc.nu[0]), w);
+        return w;
+      });
+    }
+
+    // 2024 cross-section systematics (getAllXsecSysts_2024: NOvA custom + GENIE knobs), +-1 sigma,
+    // as weight ratios. 1 if no true neutrino or not a GENIE event (the overlaid nu-on-e).
+    Var XSecRatio(const ana::ISyst* syst, double sigma)
+    {
+      return Var([syst, sigma](const caf::SRProxy* sr) -> double {
+        if (sr->mc.nnu < 1 || sr->mc.nu[0].generator != caf::kGENIE) return 1.;
         double w = 1.;
         syst->TruthShift(sigma, const_cast<caf::SRNeutrinoProxy*>(&sr->mc.nu[0]), w);
         return w;
@@ -203,7 +217,11 @@ namespace numm
   {
     NamedVars v = {
       {"wPPFX",       FromWeight(ana::kPPFXFluxCVWgt)},
-      {"wRadCorr",    FromWeight(nuonev1::kRadCorrWgt)},
+      // v1 declared its own nuone::kRadCorrWgt_NT, but the release defines the same symbol
+      // (CAFAna/Weights/NuoneRadCorrWgt) and v1's dumps match the release formula (E_nu clamped
+      // to >= 0.5 GeV) to 5e-6, not v1's source (8e-4). G1b, implementation_log entry 10.
+      {"wRadCorr",      FromWeight(nuone::kRadCorrWgt)},
+      {"wRadCorrV1Src", FromWeight(nuonev1::kRadCorrWgt)},   // v1 source formula, for reference
       {"wNuMM",       FromWeight(nuonev1::kNuMMWgt)},      // per 1e-9 mu_B, as v1
       {"wXSecGenie",  FromWeight(kXSecGenieOnly)},
     };
@@ -211,6 +229,11 @@ namespace numm
     {
       v.push_back({"rPC" + std::to_string(pc) + "up", PCRatio(pc, +1)});
       v.push_back({"rPC" + std::to_string(pc) + "dn", PCRatio(pc, -1)});
+    }
+    for (const ana::ISyst* syst : ana::getAllXsecSysts_2024())
+    {
+      v.push_back({"rXS_" + syst->ShortName() + "up", XSecRatio(syst, +1)});
+      v.push_back({"rXS_" + syst->ShortName() + "dn", XSecRatio(syst, -1)});
     }
     return v;
   }

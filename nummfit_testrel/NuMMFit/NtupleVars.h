@@ -36,7 +36,7 @@ namespace numm
   NamedVars N0Vars(const std::string& modelDir = "");   // N0, prongs used, N0 scalar inputs, lead-prong inputs
   NamedVars TruthVars();        // MC only: mode, category, true energies, containment (float)
   NamedVars TruthIntVars();     // MC only: integer truth columns
-  NamedVars WeightVars();       // MC only: CV weights and the 8 PPFX PCs ±1σ as ratios
+  NamedVars WeightVars();       // MC only: CV weights; 8 PPFX PCs and the 2024 xsec systs (rXS_*) ±1σ as ratios
 
   // Category as v1's handscan macro (workflow reconstruction §2.2):
   //  1 = mode 10005 (overlaid ν-on-e: SM background, and νMM signal by weight if kIsVtxCont)

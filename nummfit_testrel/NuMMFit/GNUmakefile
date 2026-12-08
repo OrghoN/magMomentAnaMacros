@@ -19,7 +19,7 @@ override CXXFLAGS += -Wno-variadic-macros
 
 override LIBLIBS += $(LOADLIBES) \
 	-L$(SRT_PRIVATE_CONTEXT)/lib/$(SRT_SUBDIR) -L$(SRT_PUBLIC_CONTEXT)/lib/$(SRT_SUBDIR) \
-	-lNuMMv1SelVars -lNuMMv1SelCuts \
+	-lNuMMv1SelVars -lNuMMv1SelCuts -lNDAnaClassifiers -lNDAnanumubarcc_inc \
 	-lCAFAnaCore -lCAFAnaVars -lCAFAnaCuts -lCAFAnaWeights -lCAFAnaSysts -l3FlavorAnaVars \
 	-L$(NOVARWGT_LIB) -lNOvARwgt \
 	-L$(LIBTORCH_LIB) -ltorch_cpu -lc10

@@ -7,6 +7,7 @@ include SoftRelTools/arch_spec_root.mk
 include SoftRelTools/arch_spec_srproxy.mk
 include SoftRelTools/arch_spec_cafanacore.mk
 
-override LIBLIBS += $(LOADLIBES) -L$(SRT_PRIVATE_CONTEXT)/lib/$(SRT_SUBDIR) -L$(SRT_PUBLIC_CONTEXT)/lib/$(SRT_SUBDIR) -lNuMMv1SelVars
+override LIBLIBS += $(LOADLIBES) -L$(SRT_PRIVATE_CONTEXT)/lib/$(SRT_SUBDIR) -L$(SRT_PUBLIC_CONTEXT)/lib/$(SRT_SUBDIR) -lNuMMv1SelVars \
+	-lNDAnaClassifiers -lNDAnanumubarcc_inc   # v1 NuMMCuts.cxx uses muonid/nueid classifiers and numubarcc cuts
 
 LIBLINK += -lNuMMv1SelCuts
