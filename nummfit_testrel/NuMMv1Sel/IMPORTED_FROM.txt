@@ -1,4 +1,4 @@
-# Imported 2026-12-08T18:02:44Z from /exp/nova/data/users/schoate/full_box_opening/NuMagMomentAna
+# Imported 2026-12-08T18:51:39Z from /exp/nova/data/users/schoate/full_box_opening/NuMagMomentAna
 86ee82834a476a3c3400064ea60ce69b520a91beb722cf039d7fdaaad5cb4eff  Cuts/NuMMCuts.h
 f3756ce0c2ccc6db58d4589eb845af6f4453c17d6c662036443f2fd23c85e0fc  Cuts/NuMMCuts.cxx
 f82a1359a4a661ad45bb99dcff87ab5068787959600ae09099a38f9fa906324b  Cuts/NuoneCuts.h

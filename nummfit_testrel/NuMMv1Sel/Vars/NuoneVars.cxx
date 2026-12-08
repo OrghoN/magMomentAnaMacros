@@ -720,8 +720,8 @@ namespace nuonev1
   const ana::Var kNHitsPerPlane = SIMPLEVAR(sel.nuecosrej.hitsperplane);
   const ana::Var kNPlanesToFront = SIMPLEVAR(sel.contain.nplanestofront);
   const ana::Var kRemidPID = SIMPLEVAR(sel.remid.pid);
-  const ana::Var kNuoneID = SIMPLEVAR(sel.nuonev1.nuoneid);
-  const ana::Var kEpi0ID = SIMPLEVAR(sel.nuonev1.epi0nuoneid);
+  const ana::Var kNuoneID = SIMPLEVAR(sel.nuone.nuoneid);
+  const ana::Var kEpi0ID = SIMPLEVAR(sel.nuone.epi0nuoneid);
 
   const ana::Var kNumuTrkE = SIMPLEVAR(energy.numu.trkccE);
 
