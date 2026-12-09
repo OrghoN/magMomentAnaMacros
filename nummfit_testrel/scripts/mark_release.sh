@@ -68,7 +68,7 @@ command -v sl7-nova >/dev/null || fail "sl7-nova not on PATH: source /cvmfs/nova
 [ -f "$TARBALL" ] || fail "missing $TARBALL (make_tarball.sh)"
 
 # The release the tarball was built from: its own .base_release, which must match the test release.
-TAR_TAG=$(tar -xjOf "$TARBALL" testrel_nummfit/.base_release 2>/dev/null | tr -d '[:space:]')
+TAR_TAG=$(tar -xjOf "$TARBALL" ./.base_release 2>/dev/null | tr -d '[:space:]')   # release contents at the top (make_tarball.sh)
 PIN_TAG=$(tr -d '[:space:]' < "$TR/.base_release_tag_pinned" 2>/dev/null)
 TR_TAG=$(tr -d '[:space:]' < "$TR/.base_release" 2>/dev/null)
 SHA=$(sha256sum "$TARBALL" | cut -c1-64)

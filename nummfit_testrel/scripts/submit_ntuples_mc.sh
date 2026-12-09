@@ -9,6 +9,8 @@
 #   2. make_tarball.sh has written $TNE/testrel_nummfit.tar.bz2;
 #   3. NJOBS below are set from the G1 timing (target <= 2 h per job);
 #   4. mark_release.sh has marked the tarball's release (N26-12-08) in the SL7 container.
+#   (after ANY tarball rebuild, also run check_tarball_worker.sh: it repeats the worker-node setup
+#    on the GPVM and runs one file; it must end WORKER_SIM_OK)
 #
 # Why step 4: the host's submit_cafana.py checks the tag against $SRT_DIST, which only
 # "setup_nova -r <tag>" inside SL7 sets; but jobsub_submit exists only on the host. So the release
