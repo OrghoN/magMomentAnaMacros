@@ -4,8 +4,12 @@
 //   cafe -bq --lib NuMMFit MakeNtuple.C "<dataset|file wildcard>" "<out.root>" data "SB_E,SB_F" [modelDir]
 //
 // One row per slice passing numm::kSkim (v1 preselection and containment, 0.5 < shwEFrac,
-// 0.2 < shwCalE < 10 GeV). Tree "events"; histogram "TotalPOT" (POT passing the spill cuts);
-// TNamed "provenance".
+// 0.2 < shwCalE < 10 GeV). Tree "events"; TNamed "provenance"; two POT histograms (one bin):
+//  * "SpillPOT": the POT of the spills passing kStandardSpillCuts, each spill counted ONCE.
+//    USE THIS ONE for normalisation and for the POT checks.
+//  * "TotalPOT": written by CAFAna's MakeEventTTreeFile, which adds spill.spillpot once per
+//    RECORD, i.e. once per slice (CAFAna/Core/EventList.cxx, HandleRecord). It is therefore the
+//    POT times the number of slices per spill. Kept only for comparison (log entry 18).
 //
 // BLINDING (next_steps.md, blinding rule):
 //  * mc mode aborts on the first real-data record, so it can never write data in the signal region.
@@ -22,6 +26,7 @@
 #include "StandardRecord/Proxy/SRProxy.h"
 
 #include "TFile.h"
+#include "TH1D.h"
 #include "TNamed.h"
 
 #include <cstdlib>
@@ -30,6 +35,7 @@
 #include <set>
 #include <sstream>
 #include <stdexcept>
+#include <tuple>
 
 using namespace ana;
 
@@ -101,9 +107,37 @@ void MakeNtuple(std::string input, std::string output, std::string mode = "mc",
   }
   else throw std::runtime_error("MakeNtuple: mode must be mc or data");
 
-  MakeEventTTreeFile(input, output, {{"events", cut}}, floats, ints, &kStandardSpillCuts);
+  // POT once per spill. EventList calls the spill cut once per record (slice), so this wrapper
+  // applies kStandardSpillCuts unchanged and, for a passing spill seen for the first time, adds its
+  // spillpot. A spill is (run, subrun, cycle, batch, evt); a set is used because a spill's records
+  // are not visited contiguously (G1 rerun, log entry 18). std::function copies the lambda, so the
+  // counter is shared through a pointer.
+  struct SpillPOTCounter
+  {
+    typedef std::tuple<unsigned, unsigned, int, int, unsigned> Key;
+    double pot = 0; long spills = 0, records = 0;
+    std::set<Key> seen;
+  };
+  SpillPOTCounter* ctr = new SpillPOTCounter;
+  const SpillCut kSpillCutsCountPOT([ctr](const caf::SRSpillProxy* spill) {
+    if (!kStandardSpillCuts(spill)) return false;
+    ++ctr->records;
+    const SpillPOTCounter::Key key((unsigned)spill->run, (unsigned)spill->subrun, (int)spill->cycle,
+                                   (int)spill->batch, (unsigned)spill->evt);
+    if (ctr->seen.insert(key).second) { ctr->pot += spill->spillpot; ++ctr->spills; }
+    return true;
+  });
+
+  MakeEventTTreeFile(input, output, {{"events", cut}}, floats, ints, &kSpillCutsCountPOT);
+
+  std::cout << "MakeNtuple: SpillPOT " << ctr->pot << " from " << ctr->spills << " spills ("
+            << ctr->records << " records passing the spill cuts)" << std::endl;
+  prov += "; spillpot_spills=" + std::to_string(ctr->spills) + "; spillpot_records=" + std::to_string(ctr->records);
 
   TFile f(output.c_str(), "UPDATE");
+  TH1D hSpillPOT("SpillPOT", "POT of spills passing kStandardSpillCuts, once per spill", 1, 0, 1);
+  hSpillPOT.SetBinContent(1, ctr->pot);
+  hSpillPOT.Write();
   TNamed("provenance", prov.c_str()).Write();
   f.Close();
   std::cout << "MakeNtuple: done, " << output << std::endl;
