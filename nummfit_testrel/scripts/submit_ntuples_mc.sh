@@ -27,6 +27,7 @@
 #   bash $D/submit_ntuples_mc.sh testsub <sample>  # --test_submission: ONE job on ONE file; its output goes to
 #                                                  #   /pnfs/nova/scratch/users/$USER/test_jobs/<date>_<time>/ (submit_cafana overrides -o)
 #   bash $D/submit_ntuples_mc.sh real    <sample>  # the real submission for that sample
+#                                                  # (real skips samples already in SNAPSHOTS.txt; FORCE=1 overrides)
 #   (<sample> = a name from "list", or "all" for real/dry)
 #
 # Every run except "list" writes its full output to
@@ -128,6 +129,13 @@ echo "$SAMPLES" | while read -r NAME DEF NJOBS; do
         real)    FLAG= ;;
         *) echo "mode must be list|dry|testsub|real"; exit 1 ;;
     esac
+    # real: never submit a sample twice by accident. SNAPSHOTS.txt records every real submission;
+    # a sample already in it is skipped (so "real all" after a pilot sample submits only the rest).
+    # FORCE=1 overrides, for a deliberate full resubmission (not for --drain recovery).
+    if [ "$MODE" = real ] && grep -q "^$NAME " "$OUTBASE/SNAPSHOTS.txt" 2>/dev/null && [ "${FORCE:-0}" != 1 ]; then
+        echo "=== $NAME: already submitted ($(grep "^$NAME " "$OUTBASE/SNAPSHOTS.txt" | tail -1 | awk '{print $NF}')); skipped (FORCE=1 to resubmit)"
+        continue
+    fi
     OUT=$OUTBASE/$NAME
     mkdir -p "$OUT" && chmod g+w "$OUT"
     echo "=== $NAME ($MODE): $DEF, $NJOBS jobs -> $OUT"
