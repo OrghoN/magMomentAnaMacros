@@ -17,7 +17,8 @@ Inputs per component, on the v2 fit edges, scaled to 2.42e21 POT, v1 selection (
 Estimator N0 needs every input from our ntuples; missing pieces are reported, not substituted.
 
 Outputs: results/step8/fit_<est>.json and fit.md: the systematic ladder for counting (0.3-1.43,
-0.3-5) and the 8-bin shape fit (covariance Asimov), and the profile-likelihood cross-check.
+0.3-5) and the 8-bin shape fit (covariance Asimov), the profile-likelihood cross-check, and the
+impacts per systematic term (drop-one and alone; see impacts()).
 
 Usage: ../../.venv/bin/python -I scripts/step8_fit.py [--base MERGED] [--out results/step8] [--est shwCalE,N0]
 """
@@ -202,7 +203,32 @@ def run(inp):
     nB = [0.5 * (u - d) for u, d in flux] + [0.5 * (u - d) if d is not None else u for u, d in det.values()] + [0.5 * (u - d) for u, d in xsec]
     res["profile_shape8"] = stats.profile_mu90(S, B, nB, None, mcvar)
     res["final_shape8"] = list(res["ladder"].values())[-1]["shape8"]
+    res["impacts"] = impacts(S, B, mcvar, flux, det, xsec, layouts)
     return res
+
+
+def impacts(S, B, mcvar, flux, det, xsec, layouts):
+    """Impact of each systematic term on mu90, per layout, in two conventions:
+    'drop'  = mu90(all) - mu90(all without the term)   (what removing it would gain);
+    'alone' = mu90(stat + term) - mu90(stat)          (its cost on its own).
+    The terms are not independent in their effect (they add in the covariance, mu90 is not
+    additive), so the drops do not sum to the total; they rank the terms."""
+    terms = {"MC stat": np.diag(mcvar)}
+    for k, (u, d) in enumerate(flux):
+        terms[f"flux PC{k}"] = stats.cov_updown(u, d)
+    for p, (u, d) in det.items():
+        terms[f"detector {p}"] = stats.cov_updown(u, d) if d is not None else np.outer(u, u)
+    if xsec:
+        terms[f"cross section ({len(xsec)} systs)"] = sum(stats.cov_updown(u, d) for u, d in xsec)
+    Vstat = np.diag(B)
+    Vall = Vstat + sum(terms.values())
+    out = {}
+    for lay, g in layouts.items():
+        m = lambda V: stats.mu90(merge(S, g), merge(V, g))
+        tot, st = m(Vall), m(Vstat)
+        out[lay] = {"all": tot, "stat": st,
+                    "terms": {n: {"drop": tot - m(Vall - V), "alone": m(Vstat + V) - st} for n, V in terms.items()}}
+    return out
 
 
 def main():
@@ -232,6 +258,16 @@ def main():
         L.append("")
         L.append(f"Detector terms: {', '.join(res['detector_terms']) or 'none'}; cross-section systs: {res['n_xsec']}. "
                  f"Profile likelihood (shape, all terms): {res['profile_shape8']:.3f}.")
+        imp = res["impacts"]
+        order = sorted(imp["shape8"]["terms"], key=lambda n: -imp["shape8"]["terms"][n]["drop"])
+        L += ["", "Impacts on μ₉₀ (drop = gain if the term were removed from all; alone = cost on top of stat only):", "",
+              "| term | shape: drop | shape: alone | count 0.3–1.43: drop | count 0.3–1.43: alone |", "|---|---:|---:|---:|---:|"]
+        for n in order:
+            a8, sr = imp["shape8"]["terms"][n], imp["count_sr"]["terms"][n]
+            L.append(f"| {n} | {a8['drop']:.3f} | {a8['alone']:.3f} | {sr['drop']:.3f} | {sr['alone']:.3f} |")
+        L.append(f"| *all / stat only* | *{imp['shape8']['all']:.3f} / {imp['shape8']['stat']:.3f}* | | "
+                 f"*{imp['count_sr']['all']:.3f} / {imp['count_sr']['stat']:.3f}* | |")
+        L.append("")
         if est == "shwCalE":
             L.append(f"Step 1 (v1 dumps only, same method without cross sections): {STEP1_REF}. "
                      f"Here, up to the detector rung: {res['ladder']['+detector']['shape8']:.3f}.")

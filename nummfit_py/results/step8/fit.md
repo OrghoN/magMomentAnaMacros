@@ -14,6 +14,25 @@ Sources: sig: ntuples (overlay_nominal); ibkg: ntuples (overlay_nominal); ibkg:d
 | +detector | 1.233 | 1.422 | 0.867 |
 
 Detector terms: calib, ckv, ll; cross-section systs: 0. Profile likelihood (shape, all terms): 0.866.
+
+Impacts on μ₉₀ (drop = gain if the term were removed from all; alone = cost on top of stat only):
+
+| term | shape: drop | shape: alone | count 0.3–1.43: drop | count 0.3–1.43: alone |
+|---|---:|---:|---:|---:|
+| detector calib | 0.131 | 0.268 | 0.258 | 0.511 |
+| MC stat | 0.011 | 0.010 | 0.001 | 0.007 |
+| detector ll | 0.004 | 0.017 | 0.001 | 0.012 |
+| flux PC4 | 0.003 | 0.025 | 0.003 | 0.028 |
+| flux PC5 | 0.002 | 0.066 | 0.012 | 0.081 |
+| flux PC0 | 0.002 | 0.120 | 0.081 | 0.306 |
+| flux PC3 | 0.002 | 0.016 | 0.002 | 0.018 |
+| flux PC1 | 0.001 | 0.005 | 0.001 | 0.006 |
+| flux PC6 | 0.000 | 0.000 | 0.000 | 0.000 |
+| flux PC7 | 0.000 | 0.011 | 0.001 | 0.012 |
+| detector ckv | 0.000 | 0.008 | 0.001 | 0.006 |
+| flux PC2 | 0.000 | 0.042 | 0.007 | 0.052 |
+| *all / stat only* | *0.867 / 0.573* | | *1.233 / 0.603* | |
+
 Step 1 (v1 dumps only, same method without cross sections): 0.867. Here, up to the detector rung: 0.867.
 
 ## N0
