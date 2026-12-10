@@ -2,8 +2,8 @@
 """Closure test G1c (next_steps.md Step 4.4): MakeNtuple.C in *data* mode, run on an MC file, against
 the MC-mode ntuple of the same file. MC only; no real data is read by this test.
 
-The blind region and the candidate sidebands are re-implemented here independently of
-NuMMFit/BlindGuard.h (same definitions, float32 thresholds) and evaluated on the MC-mode ntuple:
+The blind region and the candidate sidebands are re-implemented independently of
+NuMMFit/BlindGuard.h, in nummfit/regions.py (same definitions, float32 thresholds) and evaluated on the MC-mode ntuple:
 
   1. every data-mode event is in the MC-mode ntuple (keys run, subrun, evt, subevt);
   2. no data-mode event is blind (under either Eθ² definition; NaN/sentinel counts as blind);
@@ -20,43 +20,14 @@ import sys
 
 import numpy as np
 
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+from nummfit.regions import guard_vars, regions  # noqa: E402  (the region code moved there, unchanged)
+
 KEYS = ["run", "subrun", "evt", "subevt"]
 ALL = "SB_E,SB_THETA,SB_PI,SB_NUONE,SB_F,SB_THETA_V1,SB_H"
-f32 = np.float32
-
-
-def guard_vars(d):
-    v = {k: d[k].astype(np.float32) for k in ["shwCalE", "shwEFrac", "vtxE", "gap", "nuoneID", "epi0ID"]}
-    a = d["eth2Abs"].astype(np.float32)
-    v["eth2Abs"] = np.where(a < 0, np.nan, a)             # v1 sentinel -> undefined -> blind
-    s = d["eth2Signed"].astype(np.float32)
-    v["eth2Sgn"] = np.where(s == f32(-0.1), np.nan, s)    # ntuple writes NaN as -0.1
-    return v                                               # presel & contained: true for every skimmed row
-
-
-def regions(v):
-    nan = np.zeros(len(v["shwCalE"]), bool)
-    for x in v.values():
-        nan |= np.isnan(x)
-    E, F, A, S = v["shwCalE"], v["shwEFrac"], v["eth2Abs"], v["eth2Sgn"]
-    n1, n2 = v["nuoneID"], v["epi0ID"]
-    with np.errstate(invalid="ignore"):
-        tmin = np.fmin(A, S)
-        blind = nan | ((F > f32(0.8)) & (n1 > f32(0.73)) & (n2 > f32(0.92)) &
-                       ((A < f32(0.005)) | (S < f32(0.005))) & (E <= f32(1.44)))
-        core = (F > f32(0.8)) & (v["vtxE"] < f32(0.016)) & (v["gap"] < f32(10))
-        cnn = (n1 > f32(0.73)) & (n2 > f32(0.92))
-        win = (E > f32(0.3)) & (E <= f32(5))
-        r = {
-            "SB_E": core & cnn & (tmin < f32(0.005)) & (E > f32(1.44)) & (E <= f32(5)),
-            "SB_THETA": core & cnn & (tmin > f32(0.01)) & (A < f32(0.05)) & win,
-            "SB_PI": core & (tmin < f32(0.005)) & (n1 > f32(0.73)) & (n2 <= f32(0.92)) & win,
-            "SB_NUONE": core & (tmin < f32(0.005)) & (n1 <= f32(0.73)) & win,
-            "SB_F": (F > f32(0.5)) & (F <= f32(0.8)) & win,
-            "SB_THETA_V1": core & (tmin > f32(0.02)) & (A < f32(0.05)) & win,
-            "SB_H": core & cnn & (tmin < f32(0.005)) & (E > f32(5)),
-        }
-    return blind, {k: x & ~nan for k, x in r.items()}
 
 
 def main():
