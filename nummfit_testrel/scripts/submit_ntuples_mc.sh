@@ -28,6 +28,12 @@
 #                                                  #   /pnfs/nova/scratch/users/$USER/test_jobs/<date>_<time>/ (submit_cafana overrides -o)
 #   bash $D/submit_ntuples_mc.sh real    <sample>  # the real submission for that sample
 #                                                  # (real skips samples already in SNAPSHOTS.txt; FORCE=1 overrides)
+#   bash $D/submit_ntuples_mc.sh drain   <sample> <job> [<job> ...]
+#                                                  # resubmit failed jobs of a real submission (job numbers k
+#                                                  #   of k_of_N, from step6_collect.py's drain list). Uses the
+#                                                  #   NJOBS recorded in SNAPSHOTS.txt (the stride depends on it),
+#                                                  #   and first MOVES those jobs' old outputs to <sample>/failed/
+#                                                  #   (dCache files cannot be overwritten). Nothing is deleted.
 #   (<sample> = a name from "list", or "all" for real/dry)
 #
 # Every run except "list" writes its full output to
@@ -46,8 +52,12 @@ P=prod_caf_R20-11-25-prod5.1reco
 G=nd_genie_N1810j0211a_nonswap_fhc_nova_v08_full
 MEC=YiwenXiao_NueCCMEC_Single_NJobs7500_CAF_NonSwap
 # name | SAM definition | NJOBS. Snapshot sizes (2026-12-08): overlay ~14.9k files, nd_nominal 222k,
-# nd shifted ~77-79k, mec 7.3k. At <= 20 s/file (G1 timing, incl. the compile) that is <= 20 min,
-# <= 74 min, <= 53 min and <= 10 min per job. nd_nominal was 500 (2.5 h/job), now 1000.
+# nd shifted ~77-79k, mec 7.3k. The pilot (overlay_nominal, 250 jobs, 2026-12-10) measured the real
+# grid rate: 47 s of wall time per file at the median, 65 s at the 90th percentile, 90 s at worst
+# (I/O-bound: 13 s of CPU per file). Jobs have a 3 h expected lifetime (submit_cafana.py default);
+# past it they are held and restarted. So no job reads more than ~80 files: <= ~1.5 h at the 90th
+# percentile, ~2 h at worst. Hence nd_nominal 3000 jobs (74 files; was 1000 = 222 files, ~2.9 h at
+# the median) and ND shifted 1000 each (<= 79 files; was 500). Overlay (60 files) and MEC (29) unchanged.
 SAMPLES="
 overlay_nominal         $P.g_${G}_v1_nuone_overlay                     250
 overlay_calibup         $P.g_${G}_calibup_v1_nuone_overlay             250
@@ -56,15 +66,15 @@ overlay_ckvup           $P.g_${G}_ckvup_v1_nuone_overlay               250
 overlay_ckvdown         $P.g_${G}_ckvdown_v1_nuone_overlay             250
 overlay_lightlevelup    $P.g_${G}_lightlevelup_v1_nuone_overlay        250
 overlay_lightleveldown  $P.g_${G}_lightleveldown_v1_nuone_overlay      250
-nd_nominal              $P.a_${G}_v1                                   1000
-nd_calibup              $P.e_${G}_calibup_v1_batch2                    500
-nd_calibdown            $P.e_${G}_calibdown_v1_batch2                  500
-nd_ckvup                $P.f_${G}_ckvup_v1_batch2                      500
-nd_ckvdown              $P.f_${G}_ckvdown_v1_batch2                    500
-nd_lightlevelup         $P.g_${G}_lightlevelup_v1_batch2               500
-nd_lightleveldown       $P.g_${G}_lightleveldown_v1_batch2             500
-nd_calibshape           $P.f_${G}_calibshape_v1_batch2                 500
-nd_detectorageing       $P.f_${G}_detectorageing_v1_batch2             500
+nd_nominal              $P.a_${G}_v1                                   3000
+nd_calibup              $P.e_${G}_calibup_v1_batch2                    1000
+nd_calibdown            $P.e_${G}_calibdown_v1_batch2                  1000
+nd_ckvup                $P.f_${G}_ckvup_v1_batch2                      1000
+nd_ckvdown              $P.f_${G}_ckvdown_v1_batch2                    1000
+nd_lightlevelup         $P.g_${G}_lightlevelup_v1_batch2               1000
+nd_lightleveldown       $P.g_${G}_lightleveldown_v1_batch2             1000
+nd_calibshape           $P.f_${G}_calibshape_v1_batch2                 1000
+nd_detectorageing       $P.f_${G}_detectorageing_v1_batch2             1000
 mec_nominal             ${MEC}_filematch                               250
 mec_calibup             ${MEC}_CalibUp_Combined_240124_filematch       250
 mec_calibdown           ${MEC}_CalibDown_Combined_240124_filematch     250
@@ -76,10 +86,11 @@ mec_calibshape          ${MEC}_CalibShape_Combined_240124_filematch    250
 mec_aging               ${MEC}_Aging_Combined_240124_filematch         250
 "
 
-MODE=${1:-list}; WHICH=${2:-}
+MODE=${1:-list}; WHICH=${2:-}; shift $(( $# < 2 ? $# : 2 )); DRAIN_JOBS="$*"
 [ "$TAG" = UNSET ] && [ "$MODE" != list ] && { echo "no pinned tag in testrel_nummfit/.base_release_tag_pinned"; exit 1; }
 [ "$MODE" != list ] && [ -z "$WHICH" ] && { echo "give a sample name (or all)"; exit 1; }
 [ "$MODE" = testsub ] && [ "$WHICH" = all ] && { echo "testsub one sample at a time"; exit 1; }
+[ "$MODE" = drain ] && { [ "$WHICH" = all ] || [ -z "$DRAIN_JOBS" ]; } && { echo "drain: one sample and at least one job number"; exit 1; }
 [ "$MODE" != list ] && [ ! -f "$TARBALL" ] && { echo "missing $TARBALL (run make_tarball.sh)"; exit 1; }
 
 # Every dry/testsub/real run is logged automatically (screen output too), so Claude can check it:
@@ -112,7 +123,7 @@ if [ "$MODE" != list ]; then
     export SRT_DIST=$M_SRT
     echo "# release marker: $(grep -E '^(TAG|MARKED_AT|MARKED_ON)=' "$MARK" | tr '\n' ' ')"
     command -v submit_cafana.py >/dev/null || { echo "ERROR: submit_cafana.py not on PATH: source setup_nova.sh first"; exit 1; }
-    if { [ "$MODE" = testsub ] || [ "$MODE" = real ]; } && ! command -v jobsub_submit >/dev/null; then
+    if { [ "$MODE" = testsub ] || [ "$MODE" = real ] || [ "$MODE" = drain ]; } && ! command -v jobsub_submit >/dev/null; then
         echo "ERROR: jobsub_submit is not on PATH, so '$MODE' cannot submit."; exit 1
     fi
     echo "# release env: SRT_DIST=$SRT_DIST  submit_cafana.py=$(command -v submit_cafana.py)  NOVAGRIDUTILS_DIR=${NOVAGRIDUTILS_DIR:-<unset>}"
@@ -127,8 +138,29 @@ echo "$SAMPLES" | while read -r NAME DEF NJOBS; do
         dry)     FLAG=--test ;;
         testsub) FLAG=--test_submission ;;
         real)    FLAG= ;;
-        *) echo "mode must be list|dry|testsub|real"; exit 1 ;;
+        drain)   FLAG= ;;
+        *) echo "mode must be list|dry|testsub|real|drain"; exit 1 ;;
     esac
+    if [ "$MODE" = drain ]; then
+        REC=$(grep "^$NAME " "$OUTBASE/SNAPSHOTS.txt" 2>/dev/null | tail -1)
+        [ -z "$REC" ] && { echo "ERROR: $NAME was never submitted (not in SNAPSHOTS.txt)"; exit 1; }
+        NJOBS=$(echo "$REC" | sed -n 's/.*njobs=\([0-9]*\).*/\1/p')
+        OUT=$OUTBASE/$NAME
+        FLAG=""
+        mkdir -p "$OUT/failed"
+        for k in $DRAIN_JOBS; do
+            [[ "$k" =~ ^[0-9]+$ ]] && [ "$k" -ge 1 ] && [ "$k" -le "$NJOBS" ] || { echo "ERROR: bad job number '$k' (1..$NJOBS)"; exit 1; }
+            for f in "$OUT"/ntuple_${NAME}.${k}_of_${NJOBS}.root "$OUT"/*.${k}_of_${NJOBS}.log.txt; do
+                [ -e "$f" ] && { echo "    moving aside: $f -> $OUT/failed/"; mv "$f" "$OUT/failed/"; }
+            done
+        done
+        FLAG="--drain $DRAIN_JOBS"    # one --drain with every job number (argparse nargs='*': a repeated flag keeps only the last)
+        echo "=== $NAME (drain): jobs $DRAIN_JOBS of $NJOBS (NJOBS from SNAPSHOTS.txt) -> $OUT"
+        submit_cafana.py -n "$NJOBS" -r "$TAG" --print_jobsub $FLAG -ss \
+            -o "$OUT" --user_tarball "$TARBALL" --lib NuMMFit \
+            "$MACRO" "$DEF" "ntuple_${NAME}.root" mc
+        continue
+    fi
     # real: never submit a sample twice by accident. SNAPSHOTS.txt records every real submission;
     # a sample already in it is skipped (so "real all" after a pilot sample submits only the rest).
     # FORCE=1 overrides, for a deliberate full resubmission (not for --drain recovery).
