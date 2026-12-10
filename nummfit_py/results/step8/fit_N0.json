@@ -1,0 +1,14 @@
+{
+ "skipped": "ibkg: detector calib samples not collected; ibkg: detector ckv samples not collected; ibkg: detector ll samples not collected; mbkg: not collected (needed for N0); obkg: not collected (needed for N0)",
+ "sources": {
+  "sig": "ntuples (overlay_nominal)",
+  "ibkg": "ntuples (overlay_nominal)"
+ },
+ "missing": [
+  "ibkg: detector calib samples not collected",
+  "ibkg: detector ckv samples not collected",
+  "ibkg: detector ll samples not collected",
+  "mbkg: not collected (needed for N0)",
+  "obkg: not collected (needed for N0)"
+ ]
+}
