@@ -1,7 +1,7 @@
 # nummfit_testrel: CAFAna packages for the v2 νMM ntuples
 
 Source of truth for the test release `$TNE/testrel_nummfit` (a build area; never edit there).
-Plan: `docs/next_steps.md`; record: `docs/implementation_log.md`.
+Design: `docs/v2_design.md` §3–6; state: `docs/next_steps.md`; record: `docs/implementation_log.md`.
 
 | Path | What |
 |---|---|
@@ -13,5 +13,5 @@ Plan: `docs/next_steps.md`; record: `docs/implementation_log.md`.
 | `NuMMFit/test/test_blind_guard.cxx` | unit test (`scripts/test_blind_guard.sh`, passes) |
 | `scripts/` | `create_testrel.sh`, `sync_and_build.sh`, `run_g1_tests.sh`, `make_tarball.sh`, `check_tarball_worker.sh`, `mark_release.sh` then `submit_ntuples_mc.sh` (user runs, on the AL9 host) |
 
-Not yet compiled against the release: the test release could not be created from the agent
-session (`newrel` clones novasoft over ssh: "Host key verification failed"). See next_steps.md.
+The test release is created by the user (`newrel` clones novasoft over ssh, which fails inside the
+agent session); building, the G1 tests and the tarball run in the session (`scripts/`).

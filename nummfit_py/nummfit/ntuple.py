@@ -6,7 +6,7 @@ Layout (written by scripts/step6_collect.py):
   MERGED/<sample>/events.parquet   rows with shwCalE > 0.3, all ntuple columns, plus `job`
   MERGED/<sample>/summary.json     job inventory, files read, SpillPOT, exposure, checks
 
-Normalisation (as v1, workflow doc 2.3; next_steps.md Step 6):
+Normalisation (as v1, docs/v1_analysis.md §10; docs/v2_design.md §5):
   * overlay and MEC samples: v1's hand-set POT for the whole sample, times the fraction of the
     snapshot's files that were read (CAFAna's POT is wrong for the overlay; the MEC shifts share
     the nominal POT);

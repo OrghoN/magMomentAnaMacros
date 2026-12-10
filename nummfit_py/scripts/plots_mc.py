@@ -4,7 +4,7 @@
 Works with whatever components are collected: with only overlay_nominal (the pilot) it shows the
 SM nu-on-e background and the signal; the MEC and "other" components appear once collected.
 Everything is scaled to v1's exposure (2.42e21 POT) and selected with shower calE (both
-estimators see the same events; next_steps.md section 4).
+estimators see the same events; docs/v2_design.md section 6).
 
 Figures (results/plots/, histograms throughout):
   spectrum_sr_<est>.png        v1 selection, 0.3-5 GeV: stacked backgrounds + signal at 1e-9 muB

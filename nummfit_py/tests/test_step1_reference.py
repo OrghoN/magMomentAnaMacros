@@ -1,5 +1,5 @@
 """Regression tests for plan Step 1 (gate G0): v1 reproduced from its simulation outputs.
-Reference values: docs/numm_workflow_reconstruction.md section 3 and tech note Table 21 / eq. 33."""
+Reference values: docs/v1_analysis.md sections 6-8 and tech note Table 21 / eq. 33."""
 import json
 import math
 import os

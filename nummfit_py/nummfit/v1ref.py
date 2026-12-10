@@ -1,7 +1,7 @@
 """Readers for the previous (v1, counting) analysis's SIMULATION outputs.
 
 Only simulation dumps, their job logs and the flux spectra are read here. Per the blinding rule
-(docs/next_steps.md), no v1 data dump containing signal-region events is ever opened.
+(docs/v2_design.md §1), no v1 data dump containing signal-region events is ever opened.
 
 Dump format (one line per selected event): calE  Etheta2  weight.
 """

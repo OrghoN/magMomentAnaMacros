@@ -1,8 +1,9 @@
 # nummfit_py
 
 Python tools for the v2 νMM analysis (binned recoil-energy fit, `shwCalE` and N0). MC only until
-the sideband approval. The plan is in `transformerNuE/docs/next_steps.md`, and the record of what
-was done is in `docs/implementation_log.md`. Moved here on 2026-12-10, with its history, from the
+the sideband approval. The design (definitions, method, gates) is in `transformerNuE/docs/v2_design.md`,
+the current state in `docs/next_steps.md`, the record of what was done in `docs/implementation_log.md`,
+and what the plots show in `docs/mc_plots_guide.md`. Moved here on 2026-12-10, with its history, from the
 local-only `transformerNuE/nummfit` repository.
 
 Run with the project venv, from this directory: `../../.venv/bin/python -I scripts/<script>.py`.

@@ -65,7 +65,7 @@ def main():
         # ND: our normalisation is SpillPOT (after the spill cuts, like the events). v1 normalised ND
         # with the exposure BEFORE the spill cuts, so v1's convention = ours x SpillPOT/exposure.
         # Everything below (gate, flux, plot) is in v1's convention; the SpillPOT-normalised yields
-        # are recorded alongside, and the difference is a v2 correction (v2_changes_from_v1.md).
+        # are recorded alongside, and the difference is a v2 correction (docs/v2_design.md §8).
         if nt.family(d["_sample"]) == "nd":
             sm = nt.summary(d["_sample"], a.base)
             conv = sm["spillpot_sum"] / sm["exposure_sum"]
