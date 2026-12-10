@@ -27,7 +27,8 @@
 #   bash $D/submit_ntuples_mc.sh testsub <sample>  # --test_submission: ONE job on ONE file; its output goes to
 #                                                  #   /pnfs/nova/scratch/users/$USER/test_jobs/<date>_<time>/ (submit_cafana overrides -o)
 #   bash $D/submit_ntuples_mc.sh real    <sample>  # the real submission for that sample
-#                                                  # (real skips samples already in SNAPSHOTS.txt; FORCE=1 overrides)
+#                                                  # (real skips samples already in SNAPSHOTS.txt; FORCE=1 overrides;
+#                                                  #  a sample is recorded only after jobsub confirms it)
 #   bash $D/submit_ntuples_mc.sh drain   <sample> <job> [<job> ...]
 #                                                  # resubmit failed jobs of a real submission (job numbers k
 #                                                  #   of k_of_N, from step6_collect.py's drain list). Uses the
@@ -185,9 +186,26 @@ echo "$SAMPLES" | while read -r NAME DEF NJOBS; do
         echo "    (check the token: htgettoken; or the definition has no snapshot). Skipping $NAME."
         continue
     fi
-    [ "$MODE" = real ] && echo "$NAME $DEF def_snapshot_files=$NFILES njobs=$NJOBS $(date -u +%FT%TZ)" >> "$OUTBASE/SNAPSHOTS.txt"
     echo "    calling submit_cafana.py ($MODE) ..."
+    if [ "$MODE" != real ]; then
+        submit_cafana.py -n "$NJOBS" -r "$TAG" --print_jobsub $FLAG -ss \
+            -o "$OUT" --user_tarball "$TARBALL" --lib NuMMFit \
+            "$MACRO" "$DEF" "ntuple_${NAME}.root" mc
+        continue
+    fi
+    # real: record the sample in SNAPSHOTS.txt only once jobsub confirms the submission, so a
+    # failed submission (expired token, jobsub error) is retried by simply rerunning "real all".
+    SUBOUT=$(mktemp)
     submit_cafana.py -n "$NJOBS" -r "$TAG" --print_jobsub $FLAG -ss \
         -o "$OUT" --user_tarball "$TARBALL" --lib NuMMFit \
-        "$MACRO" "$DEF" "ntuple_${NAME}.root" mc
+        "$MACRO" "$DEF" "ntuple_${NAME}.root" mc 2>&1 | tee "$SUBOUT"
+    SUBRC=${PIPESTATUS[0]}
+    if [ "$SUBRC" = 0 ] && grep -q "^$NJOBS job(s) submitted to cluster" "$SUBOUT"; then
+        echo "$NAME $DEF def_snapshot_files=$NFILES njobs=$NJOBS $(date -u +%FT%TZ)" >> "$OUTBASE/SNAPSHOTS.txt"
+        echo "    recorded in SNAPSHOTS.txt"
+    else
+        echo "    ERROR: submission of $NAME not confirmed (rc=$SUBRC, no '$NJOBS job(s) submitted to cluster');"
+        echo "    NOT recorded in SNAPSHOTS.txt. Check jobsub_q for stray jobs, then rerun 'real $NAME'."
+    fi
+    rm -f "$SUBOUT"
 done
