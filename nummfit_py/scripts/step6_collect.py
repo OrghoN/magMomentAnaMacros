@@ -110,6 +110,10 @@ def main():
             j["files_from_exposure"] = j["exposure"] / FILE_EXPOSURE
             if abs(j["files_from_exposure"] - j["files_expected"]) > 0.5:
                 why.append(f"exposure says {j['files_from_exposure']:.2f} files, stride says {j['files_expected']}")
+        # a job whose file list came back empty (CVMFS dataset cache unreadable, SAM query failed)
+        # still prints "MakeNtuple: done" and exits 0, with zero POT: it read nothing (2026-12-10)
+        if j.get("macro_done") and not j.get("spills") and not j.get("spillpot") and not j.get("exposure"):
+            why.append("read no files (empty file list on the worker)")
         j["ok"] = not why
         if why:
             bad[k] = why
