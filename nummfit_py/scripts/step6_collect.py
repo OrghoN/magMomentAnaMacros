@@ -9,7 +9,8 @@ For sample S (as named in submit_ntuples_mc.sh and recorded in SNAPSHOTS.txt):
   3. files read: job k reads files k-1, k-1+N, ... of the snapshot, so a good job contributes a
      known file count. Cross-check: the printed exposure / per-file exposure ~ that count;
   4. writes MERGED/S/events.parquet (rows with shwCalE > 0.3, all columns, + `job`), streaming
-     one job file at a time, and MERGED/S/summary.json + summary.md;
+     one job file at a time, and MERGED/S/summary.json + summary.md (with --no-parquet on an already
+     collected sample: summary_inventory.json/.md, so the collection's summary is kept);
   5. prints the job numbers to drain (missing or failed), for the --drain resubmission.
 
 Exit code 0 = every job good and every snapshot file read; 2 = collected with gaps (the
@@ -34,7 +35,10 @@ sys.path.insert(0, os.path.dirname(HERE))
 from nummfit import ntuple as nt  # noqa: E402
 
 KEEP_EMIN = 0.3            # rows kept: shwCalE > 0.3 (the fit range and every sideband start there)
-FILE_EXPOSURE = 2.4986e16  # CAFAna's per-file exposure on these ND-geometry samples (G1, test jobs: 2.4975-2.4986e16)
+# CAFAna's exposure per input file, per sample family: overlay and ND 2.4986e16 (G1, test jobs: 2.4975-2.4986e16);
+# MEC 2.713e20 (Stage 3b, 204 good jobs over 8 MEC samples: 2.690-2.733e20 per file). The check below allows half a
+# file. A single ND value flagged every good MEC job (2026-12-10).
+FILE_EXPOSURE = {"overlay": 2.4986e16, "nd": 2.4986e16, "mec": 2.713e20}
 
 
 def job_index(path):
@@ -90,6 +94,13 @@ def main():
                 why.append(f"exit {j['exit']}")
             if not j["macro_done"]:
                 why.append("macro did not finish")
+            # which files the job read: job k must run with --stride NJOBS --offset k-1. A drain resubmits
+            # with jobsub -N = number drained; a wrong mapping would read another job's files with the
+            # same file count, which no other check sees (2026-12-10, before the Stage 3b drains)
+            if j.get("offset") is None:
+                why.append("no cafe --stride/--offset line in the log")
+            elif (j["stride"], j["offset"]) != (njobs, k - 1):
+                why.append(f"read the files of another job: --stride {j['stride']} --offset {j['offset']}, expected {njobs} / {k - 1}")
         else:
             why.append("no log")
         if not j["root"]:
@@ -110,7 +121,7 @@ def main():
             except Exception as e:  # unreadable or truncated copy-back
                 why.append(f"unreadable: {type(e).__name__}: {e}")
         if j.get("exposure"):
-            j["files_from_exposure"] = j["exposure"] / FILE_EXPOSURE
+            j["files_from_exposure"] = j["exposure"] / FILE_EXPOSURE[nt.family(a.sample)]
             if abs(j["files_from_exposure"] - j["files_expected"]) > 0.5:
                 why.append(f"exposure says {j['files_from_exposure']:.2f} files, stride says {j['files_expected']}")
         # a job whose file list came back empty (CVMFS dataset cache unreadable, SAM query failed)
@@ -172,7 +183,10 @@ def main():
     if s["files_read"]:
         s["spillpot_per_file"] = s["spillpot_sum"] / s["files_read"]
         s["exposure_per_file"] = s["exposure_sum"] / s["files_read"]
-    with open(os.path.join(outdir, "summary.json"), "w") as f:
+    # an inventory (--no-parquet) of a sample that is already collected must not overwrite the summary of
+    # that collection (rows_kept etc.): it goes to summary_inventory.* instead (2026-12-10)
+    stem = "summary_inventory" if a.no_parquet and os.path.exists(os.path.join(outdir, "events.parquet")) else "summary"
+    with open(os.path.join(outdir, f"{stem}.json"), "w") as f:
         json.dump(s, f, indent=1)
 
     L = [f"# {a.sample}: collected grid output\n",
@@ -196,7 +210,7 @@ def main():
             L.append(f"- job {k}: {'; '.join(bad[k])}")
     else:
         L.append("All jobs good.")
-    with open(os.path.join(outdir, "summary.md"), "w") as f:
+    with open(os.path.join(outdir, f"{stem}.md"), "w") as f:
         f.write("\n".join(x for x in L if x is not None) + "\n")
     print("\n".join(L))
     print(f"done in {time.time() - t0:.0f} s")

@@ -169,6 +169,7 @@ _LOG_RE = {
     "real": re.compile(r"^real\s+(\d+)m([0-9.]+)s", re.M),
     "site": re.compile(r"^GLIDEIN_Site=(\S+)", re.M),
     "done": re.compile(r"MakeNtuple: done"),
+    "stride": re.compile(r"cafe -bq .*?--stride (\d+) --offset (\d+)"),
 }
 
 
@@ -176,7 +177,7 @@ def parse_job_log(text):
     """Facts from a cafe_grid_script.sh log (the log of one job)."""
     g = lambda k: _LOG_RE[k].search(text)
     out = {"exit": None, "exposure": None, "spillpot": None, "spills": None, "records": None,
-           "wall_s": None, "site": None, "macro_done": bool(g("done"))}
+           "wall_s": None, "site": None, "macro_done": bool(g("done")), "stride": None, "offset": None}
     m = g("exit")
     if m:
         out["exit"] = int(m.group(1))
@@ -192,6 +193,9 @@ def parse_job_log(text):
     m = g("site")
     if m:
         out["site"] = m.group(1)
+    m = g("stride")
+    if m:
+        out["stride"], out["offset"] = int(m.group(1)), int(m.group(2))
     return out
 
 
