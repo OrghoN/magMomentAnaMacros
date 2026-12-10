@@ -14,6 +14,7 @@ plt.rcParams.update({
     "axes.spines.top": False, "axes.spines.right": False, "axes.grid": True, "grid.color": "#ececec",
     "grid.linewidth": 0.8, "axes.axisbelow": True, "font.size": 10, "axes.titlesize": 11,
     "axes.edgecolor": "#999999", "legend.frameon": False, "savefig.dpi": 150,
+    "savefig.transparent": True,   # convention: transparent backgrounds (slides of any colour)
 })
 
 # estimators (as in the calibration plots: N0 slot 1, shower calE slot 2)
