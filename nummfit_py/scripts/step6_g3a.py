@@ -62,6 +62,17 @@ def main():
         v1 = r.load_nominal(comp)
         v1w = r.scaled_weights(v1, r.COMPONENT_SAMPLE[comp])
         c = {"sample": d["_sample"], "pot": nt.pot_of(d["_sample"], a.base), "n_events": int(len(d["w"])), "yields": {}}
+        # ND: our normalisation is SpillPOT (after the spill cuts, like the events). v1 normalised ND
+        # with the exposure BEFORE the spill cuts, so v1's convention = ours x SpillPOT/exposure.
+        # Everything below (gate, flux, plot) is in v1's convention; the SpillPOT-normalised yields
+        # are recorded alongside, and the difference is a v2 correction (v2_changes_from_v1.md).
+        if nt.family(d["_sample"]) == "nd":
+            sm = nt.summary(d["_sample"], a.base)
+            conv = sm["spillpot_sum"] / sm["exposure_sum"]
+            c["nd_v1_convention_factor"] = conv
+            o0 = r.window_sums(d["shwCalE"], d["w"])
+            c["yields_spillpot_normalised"] = {k: o0[k] for k in ("full", "sr", "sb")}
+            d["w"] = d["w"] * conv
         o = r.window_sums(d["shwCalE"], d["w"])
         for win in ("full", "sr", "sb"):
             ref_y = ref["nominal"][comp][win]
@@ -129,6 +140,12 @@ def main():
         for win, y in c["yields"].items():
             L.append(f"| {comp} | {win} | {y['ours']:.1f} ± {y['ours_err']:.1f} | {y['v1']:.1f} | {100 * y['rel_diff']:+.2f} % | "
                      f"{100 * y['rel_err_indep']:.2f} % | {'yes' if y['ok'] else '**no**'} |")
+    for comp, c in rep["components"].items():
+        if not isinstance(c, str) and "nd_v1_convention_factor" in c:
+            y = c["yields_spillpot_normalised"]
+            L.append(f"\n{comp}: compared in v1's ND convention (exposure before the spill cuts): ours × SpillPOT/exposure = "
+                     f"× {c['nd_v1_convention_factor']:.5f}. Normalised with SpillPOT (the v2 normalisation), the yields are "
+                     f"{y['full']:.1f} / {y['sr']:.1f} / {y['sb']:.1f} (full / SR / SB).")
     L += ["", "Flux PCs, 0.3–5 GeV, quadrature over the 8 PCs (+1σ):", "",
           "| component | per-event ratios (v2) | v1 method on v1 dumps | difference |", "|---|---:|---:|---:|"]
     for comp, c in rep["components"].items():

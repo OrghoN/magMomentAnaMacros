@@ -153,6 +153,15 @@ def main():
                  for k, j in jobs.items()},
     }
     s["complete"] = s["files_read"] == nfiles and not bad
+    # SpillPOT / exposure per good job (recorded, not a pass/fail). The spill cuts reject part of the
+    # exposure: about 2 % on the overlay (0-10 % per job, the pilot), about 76 % on MEC (entry 18).
+    # The events are after the spill cuts too, so SpillPOT is the right ND normalisation; v1 used the
+    # exposure BEFORE the spill cuts for ND, and step6_g3a.py compares ND both ways with this ratio.
+    rat = np.array([jobs[k]["spillpot_root"] / jobs[k]["exposure"] for k in good if jobs[k].get("exposure")])
+    if len(rat):
+        s["pot_check"] = {"ratio_overall": s["spillpot_sum"] / s["exposure_sum"], "ratio_min": float(rat.min()),
+                          "ratio_max": float(rat.max()), "ratio_rel_spread": float(rat.std() / rat.mean()),
+                          "note": "SpillPOT / exposure before spill cuts; informational"}
     if s["files_read"]:
         s["spillpot_per_file"] = s["spillpot_sum"] / s["files_read"]
         s["exposure_per_file"] = s["exposure_sum"] / s["files_read"]
@@ -170,6 +179,8 @@ def main():
          f"| rows | {s['rows_total']} in the ntuples, {nrows} kept ({s['keep']}) |",
          f"| sites | {', '.join(f'{k} {v}' for k, v in sorted(sites.items()))} |",
          f"| wall time per job | {s['wall_s']['min']:.0f} / {s['wall_s']['median']:.0f} / {s['wall_s']['max']:.0f} s (min / median / max) |" if walls else "| wall time | n/a |",
+         (f"| SpillPOT / exposure | {s['pot_check']['ratio_overall']:.5f} overall, {s['pot_check']['ratio_min']:.5f}–{s['pot_check']['ratio_max']:.5f} per job; "
+          f"(spread {100 * s['pot_check']['ratio_rel_spread']:.1f} %) |") if "pot_check" in s else "",
          f"| POT used for normalisation | {nt.pot_of(a.sample, a.out) if good else float('nan'):.5g} |" if good and not a.no_parquet else "",
          ""]
     if bad:
