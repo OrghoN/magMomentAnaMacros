@@ -8,7 +8,7 @@ Sources: sig: ntuples (overlay_nominal); ibkg: ntuples (overlay_nominal); ibkg:d
 
 | rung | count 0.3–1.43 | count 0.3–5 | 8-bin shape |
 |---|---:|---:|---:|
-| stat | 0.603 | 0.648 | 0.574 |
+| stat | 0.603 | 0.648 | 0.573 |
 | +MC stat | 0.610 | 0.656 | 0.583 |
 | +flux PCs | 0.970 | 1.172 | 0.729 |
 | +detector | 1.233 | 1.422 | 0.867 |
