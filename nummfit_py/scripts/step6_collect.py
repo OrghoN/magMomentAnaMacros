@@ -51,6 +51,9 @@ def main():
     ap.add_argument("--njobs", type=int)
     ap.add_argument("--defn")
     ap.add_argument("--no-parquet", action="store_true", help="inventory and checks only")
+    ap.add_argument("--emin", type=float, default=KEEP_EMIN,
+                    help="rows kept: shwCalE > EMIN (default 0.3; the ntuple skim holds > 0.2, for threshold studies "
+                         "into a separate --out)")
     a = ap.parse_args()
     import pyarrow as pa
     import pyarrow.parquet as pq
@@ -119,7 +122,7 @@ def main():
             bad[k] = why
         elif not a.no_parquet:
             for chunk in uproot.open(j["root"])["events"].iterate(library="np", step_size="100 MB"):
-                keep = chunk["shwCalE"] > KEEP_EMIN
+                keep = chunk["shwCalE"] > a.emin
                 cols = {c: v[keep] for c, v in chunk.items()}
                 cols["job"] = np.full(int(keep.sum()), k, dtype=np.int16)
                 tb = pa.table(cols)
@@ -150,7 +153,7 @@ def main():
         "records_sum": int(sum(jobs[k].get("records") or 0 for k in good)),
         "exposure_sum": float(sum(jobs[k].get("exposure") or 0 for k in good)),
         "rows_total": int(sum(jobs[k].get("n_rows", 0) for k in good)), "rows_kept": int(nrows),
-        "keep": f"shwCalE > {KEEP_EMIN}", "sites": sites,
+        "keep": f"shwCalE > {a.emin}", "sites": sites,
         "wall_s": {"min": min(walls), "median": float(np.median(walls)), "max": max(walls)} if walls else None,
         "collected_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "jobs": {str(k): {kk: v for kk, v in j.items() if kk not in ("root", "log")} | {"root": os.path.basename(j["root"] or ""), "log": os.path.basename(j["log"] or "")}
