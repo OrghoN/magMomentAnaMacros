@@ -21,6 +21,8 @@ Outputs: results/step8/fit_<est>.json and fit.md: the systematic ladder for coun
 of every template, interpolated per side; the odd-part-only value is kept for comparison), the
 impacts per systematic term (drop-one and alone; see impacts()), and the final result in both 90 %
 CL conventions (stats.CONVENTIONS). Ladder and impacts are in v1's convention, CLs+b.
+fc_inputs_<est>.json: the profile likelihood's inputs (S, B, MC variance, (up, dn) templates), for
+scripts/fc_limit.py.
 
 Usage: ../../.venv/bin/python -I scripts/step8_fit.py [--base MERGED] [--out results/step8] [--est shwCalE,N0]
 """
@@ -206,6 +208,9 @@ def run(inp):
     # profile likelihood: every template with both sides (interpolated per side, stats.interp)
     nB = [(u, d) for u, d in flux] + [(u, d) for u, d in det.values()] + [(u, d) for u, d in xsec]
     res["profile_shape8"] = stats.profile_mu90(S, B, nB, None, mcvar)
+    # the same inputs for the Feldman-Cousins construction (scripts/fc_limit.py), saved by main()
+    res["_fc"] = {"S": S, "B": B, "mc_var": mcvar, "templates": [stats.as_updown(t) for t in nB],
+                  "names": [f"flux PC{k}" for k in range(8)] + [f"detector {p}" for p in det] + [f"xsec {i}" for i in range(len(xsec))]}
     odd = [0.5 * (u - d) if d is not None else u for u, d in nB]
     res["profile_shape8_oddonly"] = stats.profile_mu90(S, B, odd, None, mcvar)    # the earlier treatment
     res["final_shape8"] = list(res["ladder"].values())[-1]["shape8"]
@@ -257,6 +262,14 @@ def main():
         res = run(inp)
         res["sources"] = inp.src
         res["missing"] = inp.missing
+        fcin = res.pop("_fc", None)
+        if fcin is not None:
+            with open(os.path.join(a.out, f"fc_inputs_{est}.json"), "w") as f:
+                json.dump({"S": fcin["S"], "B": fcin["B"], "mc_var": fcin["mc_var"],
+                           "U": [u for u, _ in fcin["templates"]], "D": [d for _, d in fcin["templates"]],
+                           "names": fcin["names"], "profile_clsb": res["conventions"]["CLs+b"]["profile_shape8"],
+                           "profile_cls": res["conventions"]["CLs"]["profile_shape8"], "sources": inp.src},
+                          f, indent=1, default=lambda x: np.asarray(x).tolist())
         with open(os.path.join(a.out, f"fit_{est}.json"), "w") as f:
             json.dump(res, f, indent=1, default=float)
         L.append(f"## {est}\n")

@@ -33,3 +33,6 @@ test_script*
 wandb/
 *\#*
 nummfit_testrel/.build/
+
+# Feldman-Cousins per-point critical values (intermediate; summaries results/fc/fc_<est>.{md,json} are kept)
+nummfit_py/results/fc/fc_*/
