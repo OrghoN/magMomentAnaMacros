@@ -51,6 +51,34 @@ Signal contamination = signal / background at μ_ν = 10⁻⁹ μ_B, against the
 
 Numbers: weighted events (raw MC events).
 
+## G4 sideband tests on MC: bins and power, Shower calE
+
+Test bins: the fit edges inside each region, merged to ≥ 10 expected events. Covariance: MC statistics + the systematic terms listed (data statistics are added from the prediction in the test). *Detectable*: the smallest fractional change of the whole background (or of one component) that the rate + shape χ² would flag at p < 0.05 on Asimov data. MC only.
+
+| region | test bins [GeV] | B | σ stat | σ syst | detectable: total | detectable per component | terms |
+|---|---|---:|---:|---:|---:|---|---|
+| SB_E | 1.44, 2, 3, 5 | 532.0 | 4.3 % | 8.2 % | 26 % | ibkg 26 % | MC stat; flux |
+| SB_THETA | 0.3, 0.7, 5 | 32.6 | 17.5 % | 8.4 % | 48 % | ibkg 48 % | MC stat; flux |
+| SB_PI | 0.3, 0.4, 0.5, 0.7, 1, 1.43, 2, 3, 5 | 342.1 | 5.4 % | 8.4 % | 39 % | ibkg 39 % | MC stat; flux |
+| SB_NUONE | 0.3, 0.4, 0.5, 0.7, 1, 1.43, 2, 3, 5 | 683.6 | 3.8 % | 8.2 % | 35 % | ibkg 35 % | MC stat; flux |
+| SB_F | 0.3, 0.4, 0.7, 5 | 51.5 | 13.9 % | 8.4 % | 46 % | ibkg 46 % | MC stat; flux |
+| SB_THETA_V1 | 0.3, 5 | 10.6 | 30.7 % | 8.5 % | 62 % | ibkg 62 % | MC stat; flux |
+| SB_H | 5, 10 | 3.0 | 57.5 % | 7.9 % | 114 % | ibkg 114 % | MC stat; flux |
+
+## G4 sideband tests on MC: bins and power, Transformer N0
+
+Test bins: the fit edges inside each region, merged to ≥ 10 expected events. Covariance: MC statistics + the systematic terms listed (data statistics are added from the prediction in the test). *Detectable*: the smallest fractional change of the whole background (or of one component) that the rate + shape χ² would flag at p < 0.05 on Asimov data. MC only.
+
+| region | test bins [GeV] | B | σ stat | σ syst | detectable: total | detectable per component | terms |
+|---|---|---:|---:|---:|---:|---|---|
+| SB_E | 1.44, 2, 3, 5 | 465.4 | 4.6 % | 8.2 % | 26 % | ibkg 26 % | MC stat; flux |
+| SB_THETA | 0.3, 0.7, 5 | 30.9 | 18.0 % | 8.3 % | 49 % | ibkg 49 % | MC stat; flux |
+| SB_PI | 0.3, 0.4, 0.5, 0.7, 1, 1.43, 2, 3, 5 | 332.3 | 5.5 % | 8.4 % | 39 % | ibkg 39 % | MC stat; flux |
+| SB_NUONE | 0.3, 0.4, 0.5, 0.7, 1, 1.43, 2, 3, 5 | 667.0 | 3.9 % | 8.2 % | 35 % | ibkg 35 % | MC stat; flux |
+| SB_F | 0.3, 0.7, 1, 5 | 51.4 | 13.9 % | 8.4 % | 46 % | ibkg 46 % | MC stat; flux |
+| SB_THETA_V1 | 0.3, 5 | 9.4 | 32.6 % | 8.5 % | 66 % | ibkg 66 % | MC stat; flux |
+| SB_H | 5, 10 | 1.7 | 76.6 % | 8.1 % | 151 % | ibkg 151 % | MC stat; flux |
+
 ## Background composition (v1 selection, 0.3–5 GeV, shower calE)
 
 **ibkg**

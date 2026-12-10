@@ -16,8 +16,13 @@ Figures (results/plots/, histograms throughout):
   eth2.png                     Eth2 (both definitions) after core + CNN, 0.3-5 GeV, region edges marked
   cutflow_vs_E.png             cumulative v1 cut efficiency vs shower calE, per component
   sidebands_<est>.png          one panel per candidate sideband, stacked components
+The stacks (spectrum_sr, sidebands) carry the total +-1 sigma band on the background: MC statistics,
+flux PCs, and, where collected, the detector shifts and cross-section knobs (region_inputs()); the
+subtitle says which terms are in it.
 Tables: plots.md (yields, sideband table with signal contamination vs the admission criterion,
-composition of each background by interaction type).
+the G4 sideband tests' bins and power on MC, composition of each background by interaction type).
+sideband_tests.json: per region and estimator, the pre-registered test bins, the expected counts, the
+covariance and the power (detectable_scale) - what G4 will apply to data after approval.
 
 Usage: ../../.venv/bin/python -I scripts/plots_mc.py [--base MERGED] [--out results/plots]
 """
@@ -30,7 +35,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
-from nummfit import ntuple as nt, regions as rg  # noqa: E402
+from nummfit import ntuple as nt, regions as rg, stats  # noqa: E402
 from nummfit import plotstyle as ps  # noqa: E402
 
 FIT_EDGES = np.array([0.3, 0.4, 0.5, 0.7, 1.0, 1.43, 2.0, 3.0, 5.0])   # v2 fit edges (Step 1)
@@ -43,8 +48,9 @@ def comp_order(have):
     return [c for c in ["obkg", "mbkg", "ibkg"] if c in have]          # stacking order: bottom first
 
 
-def stack(ax, have, est, sel_fn, edges, per_gev=True):
-    """Stacked background step-fills (2 px white gap between fills) + signal as a dashed line."""
+def stack(ax, have, est, sel_fn, edges, per_gev=True, band=None):
+    """Stacked background step-fills (2 px white gap between fills) + signal as a dashed line.
+    band: (per-bin variance, label) of the total background, drawn as a hatched +-1 sigma band."""
     bottom = np.zeros(len(edges) - 1)
     tot2 = np.zeros(len(edges) - 1)
     for c in comp_order(have):
@@ -56,6 +62,11 @@ def stack(ax, have, est, sel_fn, edges, per_gev=True):
                   label=nt.COMPONENTS[c]["label"], edgecolor="white", lw=1)
         bottom = bottom + hh
         tot2 += h2
+    if band is not None:
+        sd = np.sqrt(np.asarray(band[0], float))
+        sd = ps.per_gev(sd, edges) if per_gev else sd
+        ax.stairs(bottom + sd, edges, baseline=bottom - sd, fill=True, facecolor="none",
+                  edgecolor=ps.DARKGREY, hatch="////", lw=0, label=band[1])
     if "sig" in have:
         d = have["sig"]
         m = sel_fn(d)
@@ -63,6 +74,108 @@ def stack(ax, have, est, sel_fn, edges, per_gev=True):
         ax.stairs(ps.per_gev(h, edges) if per_gev else h, edges, color=ps.COMP_COL["sig"], lw=2, ls="--",
                   label=nt.COMPONENTS["sig"]["label"], baseline=None)
     return bottom, tot2
+
+
+def region_inputs(have, est, regions, base):
+    """Background inputs per region, binned in `est` (masks always on shower calE).
+    regions: {name: (mask_fn(d) -> bool array, edges)}. Returns {name: dict(nom, mcvar, flux, det, xsec,
+    terms)}: nom per component, MC variance (sum w^2) and the systematic templates summed over the
+    backgrounds, one (up, dn) per nuisance, so each nuisance is fully correlated across components
+    (as step8_fit.py). Detector shifts and cross-section knobs enter only where collected."""
+    bk = [c for c in nt.BKG if c in have]
+    out = {}
+    for r, (fn, edges) in regions.items():
+        nb = len(edges) - 1
+        out[r] = {"edges": np.asarray(edges, float), "nom": {}, "mcvar": np.zeros(nb),
+                  "flux": [[np.zeros(nb), np.zeros(nb)] for _ in range(8)], "det": {}, "xsec": {}, "terms": ["MC stat", "flux"]}
+    for c in bk:
+        d = have[c]
+        for r, (fn, edges) in regions.items():
+            m = fn(d)
+            x, w = d[est][m], d["w"][m]
+            hn, h2 = nt.binned(x, w, edges)
+            o = out[r]
+            o["nom"][c] = hn
+            o["mcvar"] += h2
+            for k in range(8):
+                o["flux"][k][0] += nt.binned(x, w * (d[f"rPC{k}up"][m] - 1), edges)[0]
+                o["flux"][k][1] += nt.binned(x, w * (d[f"rPC{k}dn"][m] - 1), edges)[0]
+        # detector shifts (C5 for "other": total change, nominal shape)
+        fam = nt.COMPONENTS[c]["family"]
+        shifts = [(p, u, dn) for p, (u, dn) in nt.SHIFT_PAIRS[fam].items()] + [(f"os:{o}", o, None) for o in nt.SHIFT_ONESIDED[fam]]
+        for key, u, dn in shifts:
+            sides = []
+            for sh in (u, dn):
+                if sh is None:
+                    sides.append(None)
+                    continue
+                ds = nt.component(c, shift=sh, columns=nt.BASE_COLUMNS, base=base)
+                sides.append(ds)
+            if sides[0] is None or (dn is not None and sides[1] is None):
+                continue
+            for r, (fn, edges) in regions.items():
+                o = out[r]
+                hn = o["nom"][c]
+                delta = []
+                for ds in sides:
+                    if ds is None:
+                        delta.append(None)
+                        continue
+                    m = fn(ds)
+                    hs = nt.binned(ds[est][m], ds["w"][m], edges)[0]
+                    delta.append(hn * (hs.sum() / hn.sum() - 1.0) if c == "obkg" and hn.sum() > 0 else hs - hn)
+                prev = o["det"].get(key)
+                o["det"][key] = delta if prev is None else [prev[0] + delta[0], None if delta[1] is None else prev[1] + delta[1]]
+        # cross-section knobs: read in chunks (selection columns + a few knobs at a time)
+        xs = nt.xsec_columns(d["_sample"], base)
+        names = sorted({x[4:-2] for x in xs})
+        for i in range(0, len(names), 12):
+            chunk = names[i:i + 12]
+            dx = nt.component(c, columns=nt.BASE_COLUMNS + [f"rXS_{n}{s}" for n in chunk for s in ("up", "dn")], base=base)
+            for n in chunk:
+                up, dn = dx[f"rXS_{n}up"], dx[f"rXS_{n}dn"]
+                if np.all(up == 1) and np.all(dn == 1):
+                    continue
+                for r, (fn, edges) in regions.items():
+                    m = fn(dx)
+                    x, w = dx[est][m], dx["w"][m]
+                    t = [nt.binned(x, w * (up[m] - 1), edges)[0], nt.binned(x, w * (dn[m] - 1), edges)[0]]
+                    prev = out[r]["xsec"].get(n)
+                    out[r]["xsec"][n] = t if prev is None else [prev[0] + t[0], prev[1] + t[1]]
+    for o in out.values():
+        if o["det"]:
+            o["terms"].append("detector (" + ", ".join(k.replace("os:", "") for k in o["det"]) + ")")
+        if o["xsec"]:
+            o["terms"].append(f"cross section ({len(o['xsec'])} knobs)")
+        o["B"] = sum(o["nom"].values()) if o["nom"] else np.zeros(len(o["edges"]) - 1)
+    return out
+
+
+def syst_cov(o, groups=None):
+    """Systematic covariance (MC statistics included, data statistics not) of region inputs o,
+    optionally merged into bin groups."""
+    V = np.diag(o["mcvar"])
+    for u, d in o["flux"] + list(o["xsec"].values()):
+        V = V + stats.cov_updown(u, d)
+    for u, d in o["det"].values():
+        V = V + (stats.cov_updown(u, d) if d is not None else np.outer(u, u))
+    if groups is not None:
+        V = np.array([[V[np.ix_(gi, gj)].sum() for gj in groups] for gi in groups])
+    return V
+
+
+def band_of(o):
+    return np.diag(syst_cov(o)), "±1σ: " + ", ".join(o["terms"])
+
+
+def test_edges(reg):
+    """Pre-registered G4 test bins per sideband: the fit edges within the region's range
+    (SB_E starts at the blind edge 1.44; SB_H uses 1 GeV bins), before merging to >= 10 expected."""
+    if reg == "SB_H":
+        return np.arange(5.0, 10.01, 1.0)
+    if reg == "SB_E":
+        return np.array([1.44, 2.0, 3.0, 5.0])
+    return FIT_EDGES
 
 
 def sub(have, base):
@@ -93,7 +206,8 @@ def main():
     sel_sr = lambda d: rg.v1_selected(d)
     for est in ESTS:
         fig, ax = ps.plt.subplots(figsize=(6.6, 4.4))
-        stack(ax, have, est, sel_sr, FINE)
+        sr_in = region_inputs(have, est, {"sr": (sel_sr, FINE)}, a.base)["sr"] if bkgs else None
+        stack(ax, have, est, sel_sr, FINE, band=band_of(sr_in) if sr_in else None)
         ax.set_xlabel(ps.EST_AXIS[est])
         ax.set_ylabel("Events / GeV")
         ax.set_xlim(0.3, 5)
@@ -316,14 +430,38 @@ def main():
     L.append("")
 
     # sidebands
-    sb_rows = {}
+    sb_rows, sb_tests = {}, {}
+    # sideband masks once per nominal component (alive throughout, so id() is unique); shifted samples
+    # loaded inside region_inputs() compute theirs
+    masks = {id(have[c]): rg.sideband_masks(have[c])[1] for c in have}
+
+    def sbfn(reg):
+        return lambda d: masks[id(d)][reg] if id(d) in masks else rg.sideband_masks(d)[1][reg]
+
     for est in ESTS:
         n = len(rg.SIDEBANDS)
+        plot_regs = {reg: (sbfn(reg), FINE if reg != "SB_H" else np.arange(5, 10.01, 0.5)) for reg in rg.SIDEBANDS}
+        test_regs = {reg: (sbfn(reg), test_edges(reg)) for reg in rg.SIDEBANDS}
+        pin = region_inputs(have, est, plot_regs, a.base) if bkgs else {}
+        tin = region_inputs(have, est, test_regs, a.base) if bkgs else {}
+        sb_tests[est] = {}
+        for reg, o in tin.items():
+            mE, groups = stats.merge_bins(o["edges"], o["B"], 10.0)
+            Bm = np.array([o["B"][g].sum() for g in groups])
+            Vs = syst_cov(o, groups)
+            row = {"edges": mE.tolist(), "B": Bm.tolist(), "V_syst": Vs.tolist(), "terms": o["terms"],
+                   "sigma_stat_frac": float(np.sqrt(Bm.sum()) / Bm.sum()) if Bm.sum() > 0 else float("nan"),
+                   "sigma_syst_frac": float(np.sqrt(Vs.sum()) / Bm.sum()) if Bm.sum() > 0 else float("nan"),
+                   "detectable_total": stats.detectable_scale(Bm, Vs) if Bm.sum() > 0 else float("inf"),
+                   "detectable_comp": {}}
+            for c, hc in o["nom"].items():
+                cm = np.array([hc[g].sum() for g in groups])
+                row["detectable_comp"][c] = stats.detectable_scale(Bm, Vs, cm) if cm.sum() > 0 else float("inf")
+            sb_tests[est][reg] = row
         fig, axs = ps.plt.subplots(2, 4, figsize=(15, 6.6))
         for ax, reg in zip(axs.flat, rg.SIDEBANDS):
-            edges = FINE if reg != "SB_H" else np.arange(5, 10.01, 0.5)
-            sel = lambda d, reg=reg: rg.sideband_masks(d)[1][reg]
-            stack(ax, have, est, sel, edges)
+            sel, edges = plot_regs[reg]
+            stack(ax, have, est, sel, edges, band=band_of(pin[reg]) if pin else None)
             ps.title(ax, reg, "")
             ax.set_xlabel(ps.EST_AXIS[est], fontsize=8)
             if est == "shwCalE":
@@ -352,6 +490,26 @@ def main():
         ok = "pass" if cont < lim else "**fail**" if not missing else "open"
         L.append(f"| {reg} | " + " | ".join(f"{row[c][0]:.1f} ({row[c][1]})" for c in have) + f" | {B:.1f} | {100 * cont:.2f} % | {ok} |")
     L += ["", "Numbers: weighted events (raw MC events).", ""]
+
+    # G4 sideband tests on MC: bins, uncertainty and power (data only after approval)
+    for est, regs in sb_tests.items():
+        if not regs:
+            continue
+        L += [f"## G4 sideband tests on MC: bins and power, {ps.EST_LAB[est]}\n",
+              "Test bins: the fit edges inside each region, merged to ≥ 10 expected events. Covariance: "
+              "MC statistics + the systematic terms listed (data statistics are added from the prediction "
+              "in the test). *Detectable*: the smallest fractional change of the whole background (or of one "
+              "component) that the rate + shape χ² would flag at p < 0.05 on Asimov data. MC only.\n",
+              "| region | test bins [GeV] | B | σ stat | σ syst | detectable: total | detectable per component | terms |",
+              "|---|---|---:|---:|---:|---:|---|---|"]
+        for reg, r in regs.items():
+            per = ", ".join(f"{c} {100 * k:.0f} %" for c, k in r["detectable_comp"].items() if np.isfinite(k))
+            L.append(f"| {reg} | {', '.join(f'{e:g}' for e in r['edges'])} | {sum(r['B']):.1f} | "
+                     f"{100 * r['sigma_stat_frac']:.1f} % | {100 * r['sigma_syst_frac']:.1f} % | "
+                     f"{100 * r['detectable_total']:.0f} % | {per} | {'; '.join(r['terms'])} |")
+        L.append("")
+    with open(os.path.join(a.out, "sideband_tests.json"), "w") as f:
+        json.dump(sb_tests, f, indent=1, default=float)
 
     # composition of each background (interaction type), v1 selection and the looser core-only selection
     L += ["## Background composition (v1 selection, 0.3–5 GeV, shower calE)\n"]
