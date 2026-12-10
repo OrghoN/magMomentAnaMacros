@@ -48,6 +48,11 @@ TAG=$(cat $TNE/testrel_nummfit/.base_release_tag_pinned 2>/dev/null || echo UNSE
 TARBALL=$TNE/testrel_nummfit.tar.bz2
 MACRO=$TNE/testrel_nummfit/NuMMFit/macros/MakeNtuple.C
 OUTBASE=/pnfs/nova/scratch/users/$USER/nummfit/mc
+# The submission record. NOT on /pnfs: dCache files are write-once, so ">>" to a file there
+# silently loses every line after the first (that happened to Stage 3b, 2026-12-10; the record was
+# rebuilt from its log). One line per real submission:
+#   <sample> <definition> def_snapshot_files=<n> njobs=<n> <UTC time> cluster=<id>
+SNAPF=/exp/nova/data/users/oneogi/nummfit/grid_logs/SNAPSHOTS.txt
 
 P=prod_caf_R20-11-25-prod5.1reco
 G=nd_genie_N1810j0211a_nonswap_fhc_nova_v08_full
@@ -143,7 +148,7 @@ echo "$SAMPLES" | while read -r NAME DEF NJOBS; do
         *) echo "mode must be list|dry|testsub|real|drain"; exit 1 ;;
     esac
     if [ "$MODE" = drain ]; then
-        REC=$(grep "^$NAME " "$OUTBASE/SNAPSHOTS.txt" 2>/dev/null | tail -1)
+        REC=$(grep "^$NAME " "$SNAPF" 2>/dev/null | tail -1)
         [ -z "$REC" ] && { echo "ERROR: $NAME was never submitted (not in SNAPSHOTS.txt)"; exit 1; }
         NJOBS=$(echo "$REC" | sed -n 's/.*njobs=\([0-9]*\).*/\1/p')
         OUT=$OUTBASE/$NAME
@@ -165,8 +170,8 @@ echo "$SAMPLES" | while read -r NAME DEF NJOBS; do
     # real: never submit a sample twice by accident. SNAPSHOTS.txt records every real submission;
     # a sample already in it is skipped (so "real all" after a pilot sample submits only the rest).
     # FORCE=1 overrides, for a deliberate full resubmission (not for --drain recovery).
-    if [ "$MODE" = real ] && grep -q "^$NAME " "$OUTBASE/SNAPSHOTS.txt" 2>/dev/null && [ "${FORCE:-0}" != 1 ]; then
-        echo "=== $NAME: already submitted ($(grep "^$NAME " "$OUTBASE/SNAPSHOTS.txt" | tail -1 | awk '{print $NF}')); skipped (FORCE=1 to resubmit)"
+    if [ "$MODE" = real ] && grep -q "^$NAME " "$SNAPF" 2>/dev/null && [ "${FORCE:-0}" != 1 ]; then
+        echo "=== $NAME: already submitted ($(grep "^$NAME " "$SNAPF" | tail -1 | awk '{print $5}')); skipped (FORCE=1 to resubmit)"
         continue
     fi
     OUT=$OUTBASE/$NAME
@@ -201,8 +206,16 @@ echo "$SAMPLES" | while read -r NAME DEF NJOBS; do
         "$MACRO" "$DEF" "ntuple_${NAME}.root" mc 2>&1 | tee "$SUBOUT"
     SUBRC=${PIPESTATUS[0]}
     if [ "$SUBRC" = 0 ] && grep -q "^$NJOBS job(s) submitted to cluster" "$SUBOUT"; then
-        echo "$NAME $DEF def_snapshot_files=$NFILES njobs=$NJOBS $(date -u +%FT%TZ)" >> "$OUTBASE/SNAPSHOTS.txt"
-        echo "    recorded in SNAPSHOTS.txt"
+        CLUSTER=$(sed -n "s/^$NJOBS job(s) submitted to cluster \([0-9]*\)\..*/\1/p" "$SUBOUT" | tail -1)
+        REC="$NAME $DEF def_snapshot_files=$NFILES njobs=$NJOBS $(date -u +%FT%TZ) cluster=$CLUSTER"
+        echo "$REC" >> "$SNAPF"
+        if grep -qxF "$REC" "$SNAPF"; then
+            echo "    recorded in $SNAPF"
+        else
+            echo "    ERROR: submitted (cluster $CLUSTER) but the record did not land in $SNAPF."
+            echo "    Add this line to it by hand, or 'real all' would submit $NAME again:"
+            echo "    $REC"
+        fi
     else
         echo "    ERROR: submission of $NAME not confirmed (rc=$SUBRC, no '$NJOBS job(s) submitted to cluster');"
         echo "    NOT recorded in SNAPSHOTS.txt. Check jobsub_q for stray jobs, then rerun 'real $NAME'."

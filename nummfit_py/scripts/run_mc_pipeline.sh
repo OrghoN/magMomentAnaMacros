@@ -12,14 +12,14 @@
 set -u
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 PY="$HERE/../../.venv/bin/python -I"
-SNAP=/pnfs/nova/scratch/users/$USER/nummfit/mc/SNAPSHOTS.txt
+SNAP=/exp/nova/data/users/$USER/nummfit/grid_logs/SNAPSHOTS.txt   # not on /pnfs (write-once)
 RES=$HERE/results
 mkdir -p "$RES"
 LOG=$RES/pipeline_$(date -u +%Y%m%dT%H%M%SZ).log
 cd "$HERE" || exit 1
 SAMPLES=("$@")
 if [ ${#SAMPLES[@]} -eq 0 ]; then
-    mapfile -t SAMPLES < <(awk '{print $1}' "$SNAP" | sort -u)
+    mapfile -t SAMPLES < <(awk '!/^#/ && NF >= 5 {print $1}' "$SNAP" | sort -u)
 fi
 {
 echo "# run_mc_pipeline.sh $(date -u +%FT%TZ) samples: ${SAMPLES[*]}"

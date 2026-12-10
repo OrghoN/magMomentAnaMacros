@@ -22,7 +22,9 @@ from . import v1ref
 
 USER = os.environ.get("USER", "oneogi")
 SCRATCH_MC = f"/pnfs/nova/scratch/users/{USER}/nummfit/mc"
-SNAPSHOTS = os.path.join(SCRATCH_MC, "SNAPSHOTS.txt")
+# the submission record lives in the data area, not on /pnfs: dCache files are write-once, so
+# appends there are lost (submit_ntuples_mc.sh writes it)
+SNAPSHOTS = f"/exp/nova/data/users/{USER}/nummfit/grid_logs/SNAPSHOTS.txt"
 MERGED = f"/exp/nova/data/users/{USER}/nummfit/mc"
 POT_TARGET = v1ref.POT_DATA_V1     # 2.42e21, v1's full exposure: every plot and table is scaled to it
 
@@ -57,15 +59,19 @@ def family(sample):
 
 
 def read_snapshots(path=SNAPSHOTS):
-    """{sample: dict(defn, nfiles, njobs, submitted)}; the last line for a sample wins."""
+    """{sample: dict(defn, nfiles, njobs, submitted[, cluster])}; the last line for a sample wins; # lines are comments."""
     out = {}
     if not os.path.exists(path):
         return out
     for line in open(path):
         p = line.split()
-        if len(p) < 5:
+        if line.startswith("#") or len(p) < 5:
             continue
-        out[p[0]] = dict(defn=p[1], nfiles=int(p[2].split("=")[1]), njobs=int(p[3].split("=")[1]), submitted=p[4])
+        rec = dict(defn=p[1], nfiles=int(p[2].split("=")[1]), njobs=int(p[3].split("=")[1]), submitted=p[4])
+        for kv in p[5:]:
+            if kv.startswith("cluster="):
+                rec["cluster"] = kv.split("=", 1)[1]
+        out[p[0]] = rec
     return out
 
 
