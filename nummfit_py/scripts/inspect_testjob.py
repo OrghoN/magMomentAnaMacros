@@ -1,5 +1,5 @@
 # Inspect a MakeNtuple output from a grid job against a G1 reference ntuple: structure, POT, N0,
-# xsec columns, spill identity, provenance.  Usage: .venv/bin/python -I scripts/inspect_testjob.py ref.root test.root
+# xsec columns, spill identity, provenance.  Usage: ../../.venv/bin/python -I scripts/inspect_testjob.py ref.root test.root
 import sys, uproot, numpy as np
 ref = uproot.open(sys.argv[1]); t = uproot.open(sys.argv[2])
 print("keys:", sorted(set(k.split(';')[0] for k in t.keys())))

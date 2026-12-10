@@ -16,7 +16,7 @@ Exit code 0 = every job good and every snapshot file read; 2 = collected with ga
 normalisation uses only the files actually read, so the sample is usable but incomplete);
 1 = nothing usable.
 
-Usage: ../.venv/bin/python -I scripts/step6_collect.py SAMPLE [--src DIR] [--out DIR]
+Usage: ../../.venv/bin/python -I scripts/step6_collect.py SAMPLE [--src DIR] [--out DIR]
            [--nfiles N --njobs N --defn DEF]   (override SNAPSHOTS.txt, e.g. for a dev sample)
 """
 import argparse

@@ -5,7 +5,7 @@ first current-normalisation sensitivity (counting vs SR+SB vs binned shape), shw
 Inputs: v1 simulation dumps, detector-shift dumps and flux PC spectra only (no data).
 Outputs: results/step1/{reference.json, sensitivity.json, step1.md}
 
-Usage: ../.venv/bin/python scripts/step1_v1_reference_and_sensitivity.py
+Usage: ../../.venv/bin/python scripts/step1_v1_reference_and_sensitivity.py
 """
 import json
 import os

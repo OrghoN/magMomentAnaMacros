@@ -9,7 +9,7 @@ on shwCalE within 1e-4 relative. The Python side is the model directory's test_e
 Pass: |N0_cpp - N0_py| / N0_py < 1e-3 on >= 99.5 % of matched events (the CSV stored the inputs at
 6 significant digits, so a small tail is possible; it is reported, never hidden).
 
-Usage: .venv/bin/python -I nummfit/scripts/g1a_compare.py NTUPLE.root [--out DIR]
+Usage: ../../.venv/bin/python -I scripts/g1a_compare.py NTUPLE.root [--out DIR]
 Exit 0 = PASS, 1 = FAIL, 2 = no matched events.
 """
 import argparse

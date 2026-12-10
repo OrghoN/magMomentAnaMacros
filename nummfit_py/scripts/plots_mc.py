@@ -19,7 +19,7 @@ Figures (results/plots/, histograms throughout):
 Tables: plots.md (yields, sideband table with signal contamination vs the admission criterion,
 composition of each background by interaction type).
 
-Usage: ../.venv/bin/python -I scripts/plots_mc.py [--base MERGED] [--out results/plots]
+Usage: ../../.venv/bin/python -I scripts/plots_mc.py [--base MERGED] [--out results/plots]
 """
 import argparse
 import json

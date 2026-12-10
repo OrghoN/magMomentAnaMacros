@@ -13,7 +13,7 @@ in the v1 category of the sample, the same event must be in v1's dumps with the 
 One file holds a small part of each sample, so the test is "every ntuple event is in v1" (a
 subset match), not equal totals. Dumps carry 6 significant digits; matching uses 6e-6 relative.
 
-Usage: ../.venv/bin/python scripts/g1b_compare.py NTUPLE.root {overlay|mec|nd} [--out results/g1b]
+Usage: ../../.venv/bin/python scripts/g1b_compare.py NTUPLE.root {overlay|mec|nd} [--out results/g1b]
 Exit 0 = PASS (>= 99.5 % of selected events matched, weights within 1e-4), 1 = FAIL.
 """
 import argparse

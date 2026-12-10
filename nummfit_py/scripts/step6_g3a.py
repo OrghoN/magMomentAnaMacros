@@ -15,7 +15,7 @@ samples are collected.
 
 Components missing (e.g. the pilot has only overlay_nominal) are listed as `not collected`.
 
-Usage: ../.venv/bin/python -I scripts/step6_g3a.py [--base MERGED] [--out results/step6]
+Usage: ../../.venv/bin/python -I scripts/step6_g3a.py [--base MERGED] [--out results/step6]
 Exit 0 = every available check passes; 1 = a failure (stop and explain, per the plan).
 """
 import argparse

@@ -12,7 +12,7 @@ Our CSV selection (passAnaFull) uses the release's nuone:: cuts; v1 uses NuMMCut
 hits, longest-prong planes, Kalman-track vertex, |cos theta| Eth2). See docs/next_steps.md.
 
 Outputs: results/step2/{closure.json, step2.md}
-Usage: ../.venv/bin/python scripts/step2_selection_closure.py
+Usage: ../../.venv/bin/python scripts/step2_selection_closure.py
 """
 import glob
 import json

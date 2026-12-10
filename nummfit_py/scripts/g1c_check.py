@@ -12,7 +12,7 @@ NuMMFit/BlindGuard.h, in nummfit/regions.py (same definitions, float32 threshold
 
 The data-mode ntuple must hold no truth columns.
 
-Usage: .venv/bin/python -I nummfit/scripts/g1c_check.py DATAMODE.root MCMODE.root [REGIONS]
+Usage: ../../.venv/bin/python -I scripts/g1c_check.py DATAMODE.root MCMODE.root [REGIONS]
 Exit 0 = PASS, 1 = FAIL.
 """
 import json

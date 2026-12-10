@@ -8,4 +8,4 @@ in `../docs/next_steps.md`, and the record of what was done is in `../docs/imple
 - `nummfit/stats.py`: Asimov sensitivity: counting (tech note eq. 33), Gaussian covariance, and a
   binned Poisson profile likelihood.
 
-Run with the project venv: `../.venv/bin/python scripts/<script>.py`.
+Run with the project venv: `../../.venv/bin/python scripts/<script>.py`.

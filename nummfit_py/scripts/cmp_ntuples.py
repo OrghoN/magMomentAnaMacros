@@ -1,5 +1,5 @@
 # Compare two MakeNtuple outputs: TotalPOT histogram and every branch of the events tree (exact, NaN-equal).
-# Usage: .venv/bin/python -I scripts/cmp_ntuples.py a.root b.root
+# Usage: ../../.venv/bin/python -I scripts/cmp_ntuples.py a.root b.root
 import sys, uproot, numpy as np
 a = uproot.open(sys.argv[1]); b = uproot.open(sys.argv[2])
 print("keys a:", sorted(set(k.split(';')[0] for k in a.keys())))
