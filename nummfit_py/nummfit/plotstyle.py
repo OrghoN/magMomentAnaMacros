@@ -1,38 +1,104 @@
-"""Shared matplotlib style for the ntuple plots: the reference categorical palette (dataviz skill)
-in fixed order, the same rcParams as docs/scripts/plot_calib_results.py, histograms with ratio
-panels. Entity -> colour is fixed here so a colour means the same thing in every figure."""
+"""Shared matplotlib style for all νMM plots, following the NOvA convention.
+
+* Look: the collaboration's own matplotlib style sheet, Utilities/novastyle.mplstyle of the pinned
+  base release (no grid, ticks inward on all four sides with minor ticks, titles on the left,
+  cividis colour maps, the NOvA line-colour cycle). On top of it, only two local conventions:
+  transparent backgrounds, and smaller text sizes where a figure has several panels.
+* Colours with a meaning take the CAFAna constants (CAFAna/Analysis/Style.h), converted to RGB by
+  ROOT itself (TColor, release N26-12-08):
+      signal               kNueSignalColor        kViolet-5   #9933cc
+      SM nu-on-e           kNCBackgroundColor     kAzure      #0033ff   (nu_mu-e scattering is NC)
+      nu_e CC MEC          kInteractionColors[kMEC] kOrange-1 #cc9900
+      other                kTotalBkgColor         kGray+1     #999999
+      total MC (line)      kTotalMCColor          kRed        #ff0000
+      MC error band        kTotalMCErrorBandColor kViolet-9   #cc99ff
+  Everything else (estimators, shifts, variants) takes the NOvA line cycle in order, black first
+  (reserved for references such as v1), then red, blue, green, pink, sky blue, yellow.
+* "NOvA Simulation" in grey at the top right of every axes that carries a title (novastyle_helpers).
+Entity -> colour is fixed here, so a colour means the same thing in every figure."""
+import os
+
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
-C = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
-GREY = "#8c8c8c"
-INK = "#191919"
+_SRT = "/cvmfs/nova-development.opensciencegrid.org/novasoft/releases"
+_TAG_FILE = "/exp/nova/app/users/oneogi/transformerNuE/testrel_nummfit/.base_release_tag_pinned"
+
+
+def _nova_style_file():
+    tag = open(_TAG_FILE).read().strip() if os.path.exists(_TAG_FILE) else "development"
+    for rel in (tag, "development"):
+        f = os.path.join(_SRT, rel, "Utilities", "novastyle.mplstyle")
+        if os.path.exists(f):
+            return f
+    raise FileNotFoundError("NOvA style sheet Utilities/novastyle.mplstyle not found on CVMFS")
+
+
+NOVA_STYLE_FILE = _nova_style_file()
+plt.style.use(NOVA_STYLE_FILE)
 plt.rcParams.update({
-    "axes.spines.top": False, "axes.spines.right": False, "axes.grid": True, "grid.color": "#ececec",
-    "grid.linewidth": 0.8, "axes.axisbelow": True, "font.size": 10, "axes.titlesize": 11,
-    "axes.edgecolor": "#999999", "legend.frameon": False, "savefig.dpi": 150,
     "savefig.transparent": True,   # convention: transparent backgrounds (slides of any colour)
+    "savefig.dpi": 150,
+    # novastyle sizes are for one-panel figures; ours often have several panels
+    "axes.labelsize": "large", "axes.titlesize": "large", "xtick.labelsize": "medium",
+    "ytick.labelsize": "medium", "legend.fontsize": 9,
+    # novastyle asks for Helvetica or a clone; none is installed on the GPVM, so DejaVu Sans is the fallback
+    "font.sans-serif": list(plt.rcParams["font.sans-serif"]) + ["DejaVu Sans"],
 })
 
-# estimators (as in the calibration plots: N0 slot 1, shower calE slot 2)
-EST_COL = {"N0": C[0], "shwCalE": C[1]}
+# NOvA line cycle (novastyle.mplstyle axes.prop_cycle), in order
+BLACK, RED, BLUE, GREEN, PINK, SKY, YELLOW = "#000000", "#EE0000", "#0000EE", "#009E73", "#CC79A7", "#56B4E9", "#F0E442"
+LINE = [BLACK, RED, BLUE, GREEN, PINK, SKY, YELLOW]
+C = LINE[1:]                      # the non-black slots, for series without a CAFAna meaning
+# CAFAna/Analysis/Style.h constants, RGB from ROOT's TColor
+ROOT = {"kTotalMCColor": "#ff0000", "kTotalMCErrorBandColor": "#cc99ff", "kNueSignalColor": "#9933cc",
+        "kTotalBackgroundColor": "#0066cc", "kNCBackgroundColor": "#0033ff", "kNCBarBackgroundColor": "#66ccff",
+        "kBeamNueBackgroundColor": "#ff33cc", "kNumuBackgroundColor": "#cc3333", "kWSBackgroundColor": "#009900",
+        "kTotalBkgColor": "#999999", "kMEC": "#cc9900", "kQE": "#0099ff", "kRes": "#009900", "kDIS": "#666666",
+        "kNoOscBandColor": "#ff9999", "kCentralValueColor": "#666666"}
+GREY = ROOT["kTotalBkgColor"]     # kGray+1: guides, edges
+DARKGREY = ROOT["kCentralValueColor"]   # kGray+2: secondary text
+INK = BLACK
+
+# estimators: the NOvA cycle after black (red, blue), as in the calibration plots
+EST_COL = {"N0": RED, "shwCalE": BLUE}
 EST_LAB = {"N0": "Transformer N0", "shwCalE": "Shower calE"}
 EST_AXIS = {"N0": "Transformer N0 electron energy [GeV]", "shwCalE": "Shower calE [GeV]"}
-# components (slots 3-7, so they never collide with the estimator colours)
-COMP_COL = {"ibkg": C[2], "mbkg": C[3], "obkg": C[6], "sig": C[4]}
-REF_COL = INK                     # v1 reference
-# ordinal ramp (one hue, light -> dark; reference blue ramp steps 250-700) for ordered stages
-ORDINAL = ["#84b9f3", "#519ced", "#257de0", "#1b64be", "#0e3d7e"]
+# components: CAFAna meanings
+COMP_COL = {"sig": ROOT["kNueSignalColor"], "ibkg": ROOT["kNCBackgroundColor"], "mbkg": ROOT["kMEC"],
+            "obkg": ROOT["kTotalBkgColor"]}
+TOTAL_MC_COL, MC_BAND_COL = ROOT["kTotalMCColor"], ROOT["kTotalMCErrorBandColor"]
+TOTAL_BKG_COL = ROOT["kTotalBackgroundColor"]   # kAzure+2: a total-background line
+REF_COL = BLACK                   # v1 reference
+# ordered stages: cividis (the NOvA style's colour map), light -> dark
+ORDINAL = [matplotlib.colormaps["cividis"](x) for x in (0.78, 0.6, 0.42, 0.25, 0.05)]   # no pale end: legible on light slides
 TAG = "NOvA Simulation"
 
 
-def title(ax, main, sub):
-    """Bold-ish main title on the left, a grey provenance line under it."""
-    ax.set_title(main, loc="left", pad=16)
-    ax.text(0.0, 1.01, sub, transform=ax.transAxes, ha="left", va="bottom", fontsize=8, color="#666666")
+def simulation(ax, fontsize="large"):
+    """The NOvA 'Simulation' label, grey, top right (Utilities/novastyle_helpers.py)."""
+    ax.text(1.0, 1.01, TAG, ha="right", va="bottom", transform=ax.transAxes, color=(0.6, 0.6, 0.6), fontsize=fontsize)
+
+
+def title(ax, main, sub, label=True):
+    """Title on the left (NOvA style), a grey provenance line under it, "NOvA Simulation" on the right."""
+    pad = 18
+    ax.set_title(main, loc="left", pad=pad)
+    if label and not getattr(ax.figure, "_nova_labelled", False):   # once per figure
+        ax.figure._nova_labelled = True
+    else:
+        label = False
+    if label:   # the label carries "NOvA Simulation"; do not repeat it in the provenance line
+        for pre in (f"{TAG}; ", f"{TAG}, ", TAG):
+            if sub.startswith(pre):
+                sub = sub[len(pre):]
+                break
+        ax._nova_label = ax.annotate(TAG, xy=(1.0, 1.0), xycoords="axes fraction", xytext=(0, pad), textcoords="offset points",
+                                     ha="right", va="bottom", color=(0.6, 0.6, 0.6), fontsize="large")
+    ax.text(0.0, 1.01, sub, transform=ax.transAxes, ha="left", va="bottom", fontsize=8, color=DARKGREY)
 
 
 def ratio_panel(rx, h, h2, g, g2, edges, color, ylabel, min_half=0.1):
@@ -66,7 +132,22 @@ def per_gev(h, edges):
     return h / np.diff(edges)
 
 
+def _unclash_label(fig):
+    """If a long title runs into the 'NOvA Simulation' label, lift the label one line above it."""
+    fig.canvas.draw()
+    r = fig.canvas.get_renderer()
+    for ax in fig.axes:
+        lab = getattr(ax, "_nova_label", None)
+        if lab is None:
+            continue
+        tb, lb = ax._left_title.get_window_extent(r), lab.get_window_extent(r)   # set_title(loc="left")
+        if tb.x1 > lb.x0 - 4 and tb.y1 > lb.y0 and lb.y1 > tb.y0:
+            x, y = lab.xyann
+            lab.xyann = (x, y + 1.2 * lab.get_fontsize())
+
+
 def save(fig, path):
+    _unclash_label(fig)
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
     return path

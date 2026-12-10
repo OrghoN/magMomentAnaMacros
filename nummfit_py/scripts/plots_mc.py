@@ -52,7 +52,7 @@ def stack(ax, have, est, sel_fn, edges, per_gev=True):
         m = sel_fn(d)
         h, h2 = nt.binned(d[est][m], d["w"][m], edges)
         hh = ps.per_gev(h, edges) if per_gev else h
-        ax.stairs(bottom + hh, edges, baseline=bottom, fill=True, color=ps.COMP_COL[c], alpha=0.85,
+        ax.stairs(bottom + hh, edges, baseline=bottom, fill=True, color=ps.COMP_COL[c],
                   label=nt.COMPONENTS[c]["label"], edgecolor="white", lw=1)
         bottom = bottom + hh
         tot2 += h2
@@ -231,15 +231,15 @@ def main():
             fig, ax, rx = ps.ratio_figure()
             sd = np.sqrt(var)
             ax.stairs(ps.per_gev(nom + sd, FIT_EDGES), FIT_EDGES, baseline=ps.per_gev(nom - sd, FIT_EDGES), fill=True,
-                      color=ps.EST_COL[est], alpha=0.25, label=f"±1σ {name}")
-            ax.stairs(ps.per_gev(nom, FIT_EDGES), FIT_EDGES, color=ps.EST_COL[est], lw=2, label="total background", baseline=None)
+                      color=ps.MC_BAND_COL, label=f"±1σ {name}")
+            ax.stairs(ps.per_gev(nom, FIT_EDGES), FIT_EDGES, color=ps.TOTAL_BKG_COL, lw=2, label="total background", baseline=None)
             ax.set_ylabel("Events / GeV")
             ps.title(ax, f"Background with the {name} uncertainty, {ps.EST_LAB[est]}",
                      S + ("" if name == "flux" else f"; {nx} systs not identically 1"))
             ax.legend(fontsize=8.5)
             with np.errstate(invalid="ignore", divide="ignore"):
                 f = sd / nom
-            rx.stairs(1 + f, FIT_EDGES, baseline=1 - f, fill=True, color=ps.EST_COL[est], alpha=0.25)
+            rx.stairs(1 + f, FIT_EDGES, baseline=1 - f, fill=True, color=ps.MC_BAND_COL)
             rx.axhline(1, color="#999999", lw=0.8)
             rx.set_ylabel("rel. ±1σ")
             rx.set_xlabel(ps.EST_AXIS[est])
@@ -263,7 +263,7 @@ def main():
             core = (v["shwEFrac"] > 0.8) & (v["vtxE"] < 0.016) & (v["gap"] < 10) & (v["nuoneID"] > 0.73) & (v["epi0ID"] > 0.92)
             m = core & (d["shwCalE"] > 0.3) & (d["shwCalE"] <= 5) & (d[col] >= 0)
             h, _ = np.histogram(d[col][m], bins=tb, weights=d["w"][m])
-            ax.stairs(bottom + h, tb, baseline=bottom, fill=True, color=ps.COMP_COL[c], alpha=0.85, edgecolor="white", lw=1,
+            ax.stairs(bottom + h, tb, baseline=bottom, fill=True, color=ps.COMP_COL[c], edgecolor="none", lw=0,
                       label=nt.COMPONENTS[c]["label"])
             bottom = bottom + h
         if "sig" in have:

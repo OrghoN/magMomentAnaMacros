@@ -38,7 +38,7 @@ def stack_panel(ax, edges, comps, S, per_gev=True):
     bottom = np.zeros(len(edges) - 1)
     for c in [c for c in ORDER if c in comps]:
         hh = f(comps[c])
-        ax.stairs(bottom + hh, edges, baseline=bottom, fill=True, color=ps.COMP_COL[c], alpha=0.85,
+        ax.stairs(bottom + hh, edges, baseline=bottom, fill=True, color=ps.COMP_COL[c],
                   label=nt.COMPONENTS[c]["label"])
         bottom = bottom + hh
     ax.stairs(f(S), edges, color=ps.COMP_COL["sig"], lw=2.2, ls="--", baseline=None,
@@ -105,8 +105,8 @@ def ladder(res, est, out):
     ax.set_ylabel(r"Expected $\mu_{90}$ [$10^{-9}\,\mu_B$]")
     ax.set_xlabel("Systematics included (cumulative)")
     ax.legend(loc="upper left", fontsize=8)
-    ps.title(ax, f"Expected sensitivity as systematics are added, {ps.EST_LAB[est]}",
-             f"{ps.TAG}; {nt.POT_TARGET:.3g} POT; covariance Asimov; profile likelihood (shape, all): {res['profile_shape8']:.3f}")
+    ps.title(ax, "Expected μ₉₀ as systematics are added",
+             f"{ps.TAG}; {ps.EST_LAB[est]}; {nt.POT_TARGET:.3g} POT; covariance Asimov; profile likelihood (shape, all): {res['profile_shape8']:.3f}")
     return ps.save(fig, os.path.join(out, f"mu90_ladder_{est}.png"))
 
 
@@ -122,6 +122,8 @@ def impacts(res, est, out):
         ax.set_xlabel(r"$\Delta\mu_{90}$ [$10^{-9}\,\mu_B$]")
         ax.set_title(f"{LAYOUT_LAB[lay]}: all {imp[lay]['all']:.3f}, stat only {imp[lay]['stat']:.3f}", loc="left", fontsize=10)
         ax.grid(axis="y", visible=False)
+        ax.tick_params(axis="y", which="both", left=False, right=False)   # categorical axis: no ticks
+    ax.tick_params(axis="y", which="both", left=False, right=False)   # categorical axis: no ticks
     axs[0].set_yticks(y)
     axs[0].set_yticklabels(names)
     axs[1].legend(loc="lower right", fontsize=8)
