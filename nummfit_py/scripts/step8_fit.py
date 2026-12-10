@@ -17,8 +17,10 @@ Inputs per component, on the v2 fit edges, scaled to 2.42e21 POT, v1 selection (
 Estimator N0 needs every input from our ntuples; missing pieces are reported, not substituted.
 
 Outputs: results/step8/fit_<est>.json and fit.md: the systematic ladder for counting (0.3-1.43,
-0.3-5) and the 8-bin shape fit (covariance Asimov), the profile-likelihood cross-check, and the
-impacts per systematic term (drop-one and alone; see impacts()).
+0.3-5) and the 8-bin shape fit (covariance Asimov), the profile-likelihood cross-check (both sides
+of every template, interpolated per side; the odd-part-only value is kept for comparison), the
+impacts per systematic term (drop-one and alone; see impacts()), and the final result in both 90 %
+CL conventions (stats.CONVENTIONS). Ladder and impacts are in v1's convention, CLs+b.
 
 Usage: ../../.venv/bin/python -I scripts/step8_fit.py [--base MERGED] [--out results/step8] [--est shwCalE,N0]
 """
@@ -140,12 +142,13 @@ class Inputs:
         for pair, (u, dn) in V1_SHIFT.items():
             if det[u] is None and det[dn] is None:
                 continue
-            # a missing side (v1 has no MEC lldown) counts as no shift, as in Step 1
-            side = lambda sh: self.other_mode(comp, hn, h(*det[sh])[0]) if det[sh] is not None else np.zeros(NB)
-            out[pair] = (side(u), side(dn))
+            # a missing side (v1 has no MEC lldown) is the other side mirrored (Step 1 took it as zero)
+            side = lambda sh: self.other_mode(comp, hn, h(*det[sh])[0]) if det[sh] is not None else None
+            su, sd = side(u), side(dn)
+            out[pair] = (su if su is not None else -sd, sd if sd is not None else -su)
             for sh in (u, dn):
                 if det[sh] is None:
-                    self.src[f"{comp}:det:{sh}"] = "missing in v1, taken as zero (as Step 1)"
+                    self.src[f"{comp}:det:{sh}"] = "missing in v1, mirrored from the other side"
         return out
 
 
@@ -200,9 +203,17 @@ def run(inp):
         if name == "+cross section" and not xsec:
             continue
         res["ladder"][name] = {lay: stats.mu90(merge(S, g), merge(cov(parts), g)) for lay, g in layouts.items()}
-    nB = [0.5 * (u - d) for u, d in flux] + [0.5 * (u - d) if d is not None else u for u, d in det.values()] + [0.5 * (u - d) for u, d in xsec]
+    # profile likelihood: every template with both sides (interpolated per side, stats.interp)
+    nB = [(u, d) for u, d in flux] + [(u, d) for u, d in det.values()] + [(u, d) for u, d in xsec]
     res["profile_shape8"] = stats.profile_mu90(S, B, nB, None, mcvar)
+    odd = [0.5 * (u - d) if d is not None else u for u, d in nB]
+    res["profile_shape8_oddonly"] = stats.profile_mu90(S, B, odd, None, mcvar)    # the earlier treatment
     res["final_shape8"] = list(res["ladder"].values())[-1]["shape8"]
+    # the same final result in each 90 % CL convention (ladder and impacts stay in v1's CLs+b)
+    final_parts = ladder[-1][1] if xsec else ladder[-2][1]
+    res["conventions"] = {cl: {**{lay: stats.mu90(merge(S, g), merge(cov(final_parts), g), z=z) for lay, g in layouts.items()},
+                               "profile_shape8": stats.profile_mu90(S, B, nB, None, mcvar, z=z)}
+                          for cl, z in stats.CONVENTIONS.items()}
     res["impacts"] = impacts(S, B, mcvar, flux, det, xsec, layouts)
     return res
 
@@ -257,7 +268,12 @@ def main():
         L += [f"| {n} | {row['count_sr']:.3f} | {row['count_full']:.3f} | {row['shape8']:.3f} |" for n, row in res["ladder"].items()]
         L.append("")
         L.append(f"Detector terms: {', '.join(res['detector_terms']) or 'none'}; cross-section systs: {res['n_xsec']}. "
-                 f"Profile likelihood (shape, all terms): {res['profile_shape8']:.3f}.")
+                 f"Profile likelihood (shape, all terms, each template with both sides): {res['profile_shape8']:.3f} "
+                 f"(odd part only, as before: {res['profile_shape8_oddonly']:.3f}).")
+        L += ["", "Final result in each 90 % CL convention (the ladder above and the impacts below are CLs+b, v1's):", "",
+              "| convention | count 0.3–1.43 | count 0.3–5 | 8-bin shape | profile, shape |", "|---|---:|---:|---:|---:|"]
+        L += [f"| {cl} | {r['count_sr']:.3f} | {r['count_full']:.3f} | {r['shape8']:.3f} | {r['profile_shape8']:.3f} |"
+              for cl, r in res["conventions"].items()]
         imp = res["impacts"]
         order = sorted(imp["shape8"]["terms"], key=lambda n: -imp["shape8"]["terms"][n]["drop"])
         L += ["", "Impacts on μ₉₀ (drop = gain if the term were removed from all; alone = cost on top of stat only):", "",
@@ -270,7 +286,8 @@ def main():
         L.append("")
         if est == "shwCalE":
             L.append(f"Step 1 (v1 dumps only, same method without cross sections): {STEP1_REF}. "
-                     f"Here, up to the detector rung: {res['ladder']['+detector']['shape8']:.3f}.")
+                     f"Here, up to the detector rung: {res['ladder']['+detector']['shape8']:.3f}. Step 1 takes v1's "
+                     f"missing MEC light-level-down sample as zero shift; here it is the up shift mirrored.")
         L.append("")
     with open(os.path.join(a.out, "fit.md"), "w") as f:
         f.write("\n".join(L) + "\n")
