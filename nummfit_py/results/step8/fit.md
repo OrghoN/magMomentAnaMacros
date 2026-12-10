@@ -15,6 +15,8 @@ Sources: sig: ntuples (overlay_nominal); ibkg: ntuples (overlay_nominal); ibkg:d
 
 Detector terms: calib, ckv, ll; cross-section systs: 0. Profile likelihood (shape, all terms, each template with both sides): 0.870 (odd part only, as before: 0.870).
 
+**Quoted (v2, CLs, decision D7):** 8-bin shape μ₉₀ = **0.984** (profile 0.986); counting 0.3–1.43: 1.397. Feldman–Cousins is a cross-check (`fc_limit.py`).
+
 Final result in each 90 % CL convention (the ladder above and the impacts below are CLs+b, v1's):
 
 | convention | count 0.3–1.43 | count 0.3–5 | 8-bin shape | profile, shape |

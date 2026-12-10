@@ -107,6 +107,13 @@
    "profile_shape8": 0.9858742532145172
   }
  },
+ "quoted": {
+  "convention": "CLs",
+  "count_sr": 1.3970561545491162,
+  "count_full": 1.6124781107803992,
+  "shape8": 0.9843250064720573,
+  "profile_shape8": 0.9858742532145172
+ },
  "impacts": {
   "count_sr": {
    "all": 1.2331800319281323,

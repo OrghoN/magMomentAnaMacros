@@ -20,7 +20,8 @@ Outputs: results/step8/fit_<est>.json and fit.md: the systematic ladder for coun
 0.3-5) and the 8-bin shape fit (covariance Asimov), the profile-likelihood cross-check (both sides
 of every template, interpolated per side; the odd-part-only value is kept for comparison), the
 impacts per systematic term (drop-one and alone; see impacts()), and the final result in both 90 %
-CL conventions (stats.CONVENTIONS). Ladder and impacts are in v1's convention, CLs+b.
+CL conventions (stats.CONVENTIONS), with the one v2 quotes (QUOTED_CL = CLs, decision D7) marked.
+Ladder and impacts are in v1's convention, CLs+b, for the comparison with v1.
 fc_inputs_<est>.json: the profile likelihood's inputs (S, B, MC variance, (up, dn) templates), for
 scripts/fc_limit.py.
 
@@ -38,6 +39,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 from nummfit import ntuple as nt, regions as rg, stats, v1ref as r  # noqa: E402
 
 EDGES = np.array([0.3, 0.4, 0.5, 0.7, 1.0, 1.43, 2.0, 3.0, 5.0])
+QUOTED_CL = "CLs"      # D7 (2026-12-10): v2 quotes CLs; v1 comparisons (ladder, impacts) stay in CLs+b; FC is a cross-check
 STEP1_REF = 0.867      # Step 1: shape fit, all systematics, "other" detector as a normalisation (v1 dumps)
 NB = len(EDGES) - 1
 V1_SHIFT = {"calib": ("calibup", "calibdown"), "ckv": ("ckvup", "ckvdown"), "ll": ("llup", "lldown")}
@@ -219,6 +221,7 @@ def run(inp):
     res["conventions"] = {cl: {**{lay: stats.mu90(merge(S, g), merge(cov(final_parts), g), z=z) for lay, g in layouts.items()},
                                "profile_shape8": stats.profile_mu90(S, B, nB, None, mcvar, z=z)}
                           for cl, z in stats.CONVENTIONS.items()}
+    res["quoted"] = {"convention": QUOTED_CL, **res["conventions"][QUOTED_CL]}
     res["impacts"] = impacts(S, B, mcvar, flux, det, xsec, layouts)
     return res
 
@@ -283,7 +286,11 @@ def main():
         L.append(f"Detector terms: {', '.join(res['detector_terms']) or 'none'}; cross-section systs: {res['n_xsec']}. "
                  f"Profile likelihood (shape, all terms, each template with both sides): {res['profile_shape8']:.3f} "
                  f"(odd part only, as before: {res['profile_shape8_oddonly']:.3f}).")
-        L += ["", "Final result in each 90 % CL convention (the ladder above and the impacts below are CLs+b, v1's):", "",
+        q = res["quoted"]
+        L += ["", f"**Quoted (v2, {q['convention']}, decision D7):** 8-bin shape μ₉₀ = **{q['shape8']:.3f}** "
+              f"(profile {q['profile_shape8']:.3f}); counting 0.3–1.43: {q['count_sr']:.3f}. Feldman–Cousins is a "
+              "cross-check (`fc_limit.py`).",
+              "", "Final result in each 90 % CL convention (the ladder above and the impacts below are CLs+b, v1's):", "",
               "| convention | count 0.3–1.43 | count 0.3–5 | 8-bin shape | profile, shape |", "|---|---:|---:|---:|---:|"]
         L += [f"| {cl} | {r['count_sr']:.3f} | {r['count_full']:.3f} | {r['shape8']:.3f} | {r['profile_shape8']:.3f} |"
               for cl, r in res["conventions"].items()]
