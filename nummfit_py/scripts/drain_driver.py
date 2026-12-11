@@ -163,7 +163,8 @@ def cleanup_targets(queue, managed, t_now):
         if j["cluster"] not in managed:
             continue
         if j["status"] == 5:
-            out.append((j, "held"))
+            h = j.get("hold")
+            out.append((j, "held" + (f" (HoldReasonCode {h[0]}, subcode {h[1]})" if h else "")))
         elif j["status"] == 2 and j["holds"] > 0:
             out.append((j, "released after a hold (would end with exit 17)"))
         elif j["status"] == 2 and j["start"] and t_now - j["start"] > HUNG_H * 3600:
@@ -187,16 +188,22 @@ def jobsub_error(text):
 
 
 def parse_queue(text):
-    """jobsub_q -af ClusterId ProcId JobStatus NumHolds JobCurrentStartDate GlobalJobId."""
+    """jobsub_q -af ClusterId ProcId JobStatus NumHolds JobCurrentStartDate [HoldReasonCode
+    HoldReasonSubCode] GlobalJobId (jobsub appends its own columns after these). The hold codes
+    are optional, so the six-field form still parses; 'hold' is (code, subcode) or None."""
     jobs = []
     for line in text.splitlines():
         f = line.split()
-        if len(f) < 6 or not f[0].isdigit() or "#" not in f[5]:
+        if len(f) < 6 or not f[0].isdigit():
             continue
-        schedd = f[5].split("#")[0]
+        g = 7 if len(f) > 7 and "#" in f[7] and "#" not in f[5] else 5
+        if "#" not in f[g]:
+            continue
+        schedd = f[g].split("#")[0]
         num = lambda x: int(x) if x.isdigit() else 0  # noqa: E731
+        hold = (num(f[5]), num(f[6])) if g == 7 and f[5].isdigit() else None
         jobs.append({"cluster": f[0], "proc": int(f[1]), "status": num(f[2]), "holds": num(f[3]),
-                     "start": num(f[4]), "key": f"{f[0]}@{schedd}"})
+                     "start": num(f[4]), "hold": hold, "key": f"{f[0]}@{schedd}"})
     return jobs
 
 
@@ -282,7 +289,8 @@ class Driver:
     def queue(self):
         self.token()
         cmd = ["jobsub_q", "-G", "nova", "--constraint", f'Owner=="{USER}"',
-               "-af", "ClusterId", "ProcId", "JobStatus", "NumHolds", "JobCurrentStartDate", "GlobalJobId"]
+               "-af", "ClusterId", "ProcId", "JobStatus", "NumHolds", "JobCurrentStartDate",
+               "HoldReasonCode", "HoldReasonSubCode", "GlobalJobId"]
         try:
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
             ok, why = r.returncode == 0 and "total;" in r.stdout, jobsub_error(r.stdout + "\n" + r.stderr)

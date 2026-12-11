@@ -68,6 +68,14 @@ def test_parse_queue_and_submit():
     q = dd.parse_queue(text)
     assert [(j["key"], j["proc"], j["status"], j["holds"], j["start"]) for j in q] == \
         [("87741034@jobsub01.fnal.gov", 8, 2, 0, 1796906845), ("31223399@jobsub05.fnal.gov", 3, 1, 0, 0)]
+    assert all(j["hold"] is None for j in q)
+    # with the hold codes (as queried since entry 56): a held job and a running one
+    text8 = ("31004043 1002 5 1 undefined 26 8 jobsub04.fnal.gov#31004043.1002#1 31004043.1002@jobsub04.fnal.gov x\n"
+             "31004043 7 2 0 1796906845 undefined undefined jobsub04.fnal.gov#31004043.7#1 31004043.7@jobsub04.fnal.gov x\n")
+    q8 = dd.parse_queue(text8)
+    assert [(j["key"], j["proc"], j["status"], j["holds"], j["start"], j["hold"]) for j in q8] == \
+        [("31004043@jobsub04.fnal.gov", 1002, 5, 1, 0, (26, 8)), ("31004043@jobsub04.fnal.gov", 7, 2, 0, 1796906845, None)]
+    assert dd.cleanup_targets(q8, {"31004043"}, 1796906900)[0][1] == "held (HoldReasonCode 26, subcode 8)"
     sub = "Use job id 73034629.0@jobsub03.fnal.gov to retrieve output\n69 job(s) submitted to cluster 73034629.\n"
     assert dd.parse_submit(sub, 69) == ("73034629@jobsub03.fnal.gov", None)
     assert dd.parse_submit(sub, 70)[0] is None
