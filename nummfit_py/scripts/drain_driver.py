@@ -3,7 +3,10 @@
 docs/next_steps.md). YOU run it, in your own shell on the AL9 host, after `source setup_nova.sh`,
 with nohup (not tmux: the NOvA docs warn that tmux on the GPVMs is unreliable), and keep your
 Kerberos ticket alive (jobsub's vault token is in ~). It refuses to act from inside the Claude
-sandbox.
+sandbox. The bearer token expires roughly hourly (NOvA docs, authentication.md), so the driver
+renews it itself, non-interactively (`htgettoken ... --nooidc`, from your vault token), every
+TOKEN_MIN minutes and before each jobsub call that follows; if that fails (vault token expired:
+browser login needed), jobsub fails and the driver stops and mails as usual.
   nohup python -I scripts/drain_driver.py run --mail ADDR >> STATE_DIR/nohup.out 2>&1 &
 
 Every POLL minutes it:
@@ -63,6 +66,13 @@ MIN_ROUND_OK = 0.80    # a drain round with fewer good is an infrastructure prob
 MAX_ROUNDS = 3         # drain rounds per sample (round 1 included)
 HUNG_H = 6.0           # jobs take 0.5-2 h; the expected lifetime is 3 h
 MAX_QFAIL = 4          # consecutive failed queue queries (one per cycle) before stopping
+TOKEN_MIN = 30         # renew the bearer token when the last renewal is older than this (minutes)
+HTGETTOKEN = ["htgettoken", "-a", "htvaultprod.fnal.gov", "-i", "nova", "--nooidc"]   # NOvA docs
+
+
+def token_due(last_ok, t_now, minutes=TOKEN_MIN):
+    """Renew when never renewed (last_ok None) or the last good renewal is older than `minutes`."""
+    return last_ok is None or t_now - last_ok >= minutes * 60
 
 
 def now():
@@ -157,6 +167,8 @@ class Driver:
         self.a = a
         os.makedirs(STATE_DIR, exist_ok=True)
         self.qfail = 0
+        self.tok_ok = None      # time of the last good token renewal
+        self.tok_err = None     # error of the last failed renewal
         self.path = os.path.join(STATE_DIR, "state.json")
         self.state = json.load(open(self.path)) if os.path.exists(self.path) else \
             {"stage": 0, "samples": {}, "stopped": None, "removed": [], "created": now()}
@@ -196,7 +208,28 @@ class Driver:
                 out[m.group(1)] = m.group(2)
         return out
 
+    def token(self, force=False):
+        """Renew the bearer token (htgettoken --nooidc: uses the vault token, never a browser).
+        Only the outcome is logged, never the token. Not in --dry."""
+        if self.a.dry or not (force or token_due(self.tok_ok, time.time())):
+            return
+        try:
+            r = subprocess.run(HTGETTOKEN, capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
+            ok, why = r.returncode == 0, f"rc {r.returncode}: {jobsub_error(r.stderr + chr(10) + r.stdout)[-200:]}"
+        except (subprocess.TimeoutExpired, OSError) as e:
+            ok, why = False, f"{type(e).__name__}: {e}"
+        if ok:
+            if self.tok_ok is None or self.tok_err:
+                self.log("bearer token renewed (htgettoken --nooidc); renewing every "
+                         f"{TOKEN_MIN} min from now on, logged only on failure")
+            self.tok_ok, self.tok_err = time.time(), None
+        else:
+            self.tok_err = why
+            self.log(f"token renewal failed ({why}); vault token expired? (browser login: run htgettoken "
+                     "without --nooidc in your shell)")
+
     def queue(self):
+        self.token()
         cmd = ["jobsub_q", "-G", "nova", "--constraint", f'Owner=="{USER}"',
                "-af", "ClusterId", "ProcId", "JobStatus", "NumHolds", "JobCurrentStartDate", "GlobalJobId"]
         try:
@@ -208,10 +241,13 @@ class Driver:
             self.qfail = 0
             return parse_queue(r.stdout)
         self.qfail += 1
+        self.tok_ok = None   # renew before the next try, whatever the cause
         self.log(f"jobsub_q failed ({self.qfail} in a row); queue unknown, nothing done this cycle: {why}")
         if self.qfail >= MAX_QFAIL:
-            self.stop(f"jobsub_q failed {self.qfail} times in a row; last error: {why}. Usually credentials: "
-                      "klist / kinit, then htgettoken -a htvaultprod.fnal.gov -i nova --nooidc, then restart.")
+            tok = f" The driver's own token renewal also failed: {self.tok_err}." if self.tok_err else ""
+            self.stop(f"jobsub_q failed {self.qfail} times in a row; last error: {why}.{tok} Usually credentials: "
+                      "klist / kinit, then htgettoken -a htvaultprod.fnal.gov -i nova (browser login if asked), "
+                      "then restart.")
         return None
 
     def remove(self, targets):
@@ -250,6 +286,7 @@ class Driver:
         if self.a.dry:
             self.log(f"  (dry) bash {SUBMIT} drain {s} {' '.join(map(str, jobs[:10]))}{' ...' if len(jobs) > 10 else ''}")
             return True
+        self.token()   # inventories can take long: the token may be due again
         sd["pending_submit"] = {"jobs": jobs, "at": now()}
         self.save()
         r = subprocess.run(["bash", SUBMIT, "drain", s] + [str(j) for j in jobs], capture_output=True, text=True,

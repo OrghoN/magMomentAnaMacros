@@ -89,3 +89,20 @@ def test_inventory_rc():
     # step6_collect exits 2 when jobs remain to drain: that is the normal pre-drain state (2026-12-11 stop)
     assert dd.inventory_ok(2, True) and dd.inventory_ok(0, True) and dd.inventory_ok(1, True)
     assert not dd.inventory_ok(2, False) and not dd.inventory_ok(-9, True)
+
+
+def test_token_due():
+    t = 1_800_000_000
+    assert dd.token_due(None, t)
+    assert not dd.token_due(t - 60 * (dd.TOKEN_MIN - 1), t)
+    assert dd.token_due(t - 60 * dd.TOKEN_MIN, t)
+
+
+def test_token_not_renewed_in_dry_run(monkeypatch):
+    calls = []
+    monkeypatch.setattr(dd.subprocess, "run", lambda *a, **k: calls.append(a))
+    d = dd.Driver.__new__(dd.Driver)
+    d.a = type("A", (), {"dry": True})()
+    d.tok_ok = d.tok_err = None
+    d.token(force=True)
+    assert calls == []
