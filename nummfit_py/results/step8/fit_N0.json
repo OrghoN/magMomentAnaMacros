@@ -1,14 +1,19 @@
 {
- "skipped": "mbkg: not collected (needed for N0); obkg: not collected (needed for N0)",
+ "skipped": "mbkg: detector ll samples not collected; obkg: not collected (needed for N0)",
  "sources": {
   "sig": "ntuples (overlay_nominal)",
   "ibkg": "ntuples (overlay_nominal)",
   "ibkg:det:calib": "ntuples",
   "ibkg:det:ckv": "ntuples",
-  "ibkg:det:ll": "ntuples"
+  "ibkg:det:ll": "ntuples",
+  "mbkg": "ntuples (mec_nominal)",
+  "mbkg:det:calib": "ntuples",
+  "mbkg:det:ckv": "ntuples",
+  "mbkg:det:calibshape": "ntuples",
+  "mbkg:det:aging": "ntuples"
  },
  "missing": [
-  "mbkg: not collected (needed for N0)",
+  "mbkg: detector ll samples not collected",
   "obkg: not collected (needed for N0)"
  ]
 }
