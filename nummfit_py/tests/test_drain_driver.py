@@ -72,3 +72,14 @@ def test_parse_queue_and_submit():
     assert dd.parse_submit(sub, 69) == ("73034629@jobsub03.fnal.gov", None)
     assert dd.parse_submit(sub, 70)[0] is None
     assert dd.parse_submit("ERROR: token", 5)[0] is None
+
+
+def test_jobsub_error_drops_tracing_noise():
+    text = ("ERROR:root:importing tracing\nTraceback (most recent call last):\n"
+            '  File "/opt/jobsub_lite/lib/tracing.py", line 64, in <module>\n'
+            '    collector_endpoint=os.environ["OTEL_EXPORTER_JAEGER_ENDPOINT"]\n'
+            "KeyError: 'OTEL_EXPORTER_JAEGER_ENDPOINT'\n\n"
+            "Error: NameError: jobsub_q needs -G group or $GROUP in the environment.\n"
+            "Note: tracing not available here.\n")
+    assert dd.jobsub_error(text) == "Error: NameError: jobsub_q needs -G group or $GROUP in the environment."
+    assert dd.jobsub_error("") == "(no output)"

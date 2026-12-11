@@ -62,6 +62,7 @@ GOOD_FRAC = 0.95       # a stage passes when every sample has >= 95 % good jobs
 MIN_ROUND_OK = 0.80    # a drain round with fewer good is an infrastructure problem: stop
 MAX_ROUNDS = 3         # drain rounds per sample (round 1 included)
 HUNG_H = 6.0           # jobs take 0.5-2 h; the expected lifetime is 3 h
+MAX_QFAIL = 4          # consecutive failed queue queries (one per cycle) before stopping
 
 
 def now():
@@ -109,6 +110,14 @@ def cleanup_targets(queue, managed, t_now):
     return out
 
 
+def jobsub_error(text):
+    """The informative part of a failed jobsub command's output: drops jobsub_lite's harmless
+    tracing noise (OTEL_EXPORTER_JAEGER_ENDPOINT traceback) and blank lines; the last 600 chars."""
+    noise = ("tracing", "Traceback", "OTEL_", "File \"", "raise KeyError", "collector_endpoint")
+    keep = [l.strip() for l in text.splitlines() if l.strip() and not any(n in l for n in noise)]
+    return " | ".join(keep)[-600:] or "(no output)"
+
+
 def parse_queue(text):
     """jobsub_q -af ClusterId ProcId JobStatus NumHolds JobCurrentStartDate GlobalJobId."""
     jobs = []
@@ -140,6 +149,7 @@ class Driver:
     def __init__(self, a):
         self.a = a
         os.makedirs(STATE_DIR, exist_ok=True)
+        self.qfail = 0
         self.path = os.path.join(STATE_DIR, "state.json")
         self.state = json.load(open(self.path)) if os.path.exists(self.path) else \
             {"stage": 0, "samples": {}, "stopped": None, "removed": [], "created": now()}
@@ -183,13 +193,19 @@ class Driver:
         cmd = ["jobsub_q", "-G", "nova", "--constraint", f'Owner=="{USER}"',
                "-af", "ClusterId", "ProcId", "JobStatus", "NumHolds", "JobCurrentStartDate", "GlobalJobId"]
         try:
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL)
+            ok, why = r.returncode == 0 and "total;" in r.stdout, jobsub_error(r.stdout + "\n" + r.stderr)
         except subprocess.TimeoutExpired:
-            return None
-        if r.returncode != 0 or "total;" not in r.stdout:
-            self.log(f"jobsub_q failed (rc {r.returncode}); queue unknown, nothing done this cycle")
-            return None
-        return parse_queue(r.stdout)
+            ok, why = False, "timed out after 600 s"
+        if ok:
+            self.qfail = 0
+            return parse_queue(r.stdout)
+        self.qfail += 1
+        self.log(f"jobsub_q failed ({self.qfail} in a row); queue unknown, nothing done this cycle: {why}")
+        if self.qfail >= MAX_QFAIL:
+            self.stop(f"jobsub_q failed {self.qfail} times in a row; last error: {why}. Usually credentials: "
+                      "klist / kinit, then htgettoken -a htvaultprod.fnal.gov -i nova --nooidc, then restart.")
+        return None
 
     def remove(self, targets):
         if not targets:
@@ -202,8 +218,9 @@ class Driver:
                 self.log(f"remove {j['cluster']}.{j['proc']} ({j['key'].split('@')[1]}): {why}")
             if self.a.dry:
                 continue
-            r = subprocess.run(["jobsub_rm", "-G", "nova", "--constraint", cons], capture_output=True, text=True, timeout=600)
-            self.log(f"jobsub_rm rc {r.returncode}: {r.stdout.strip()[-300:]} {r.stderr.strip()[-300:]}")
+            r = subprocess.run(["jobsub_rm", "-G", "nova", "--constraint", cons], capture_output=True, text=True, timeout=600,
+                               stdin=subprocess.DEVNULL)
+            self.log(f"jobsub_rm rc {r.returncode}: {jobsub_error(r.stdout + chr(10) + r.stderr)[-300:]}")
             self.state["removed"] += [{"job": f"{j['cluster']}.{j['proc']}@{j['key'].split('@')[1]}", "why": why,
                                        "at": now()} for j, why in chunk]
         self.save()
@@ -228,7 +245,7 @@ class Driver:
         sd["pending_submit"] = {"jobs": jobs, "at": now()}
         self.save()
         r = subprocess.run(["bash", SUBMIT, "drain", s] + [str(j) for j in jobs], capture_output=True, text=True,
-                           timeout=3600)
+                           timeout=3600, stdin=subprocess.DEVNULL)
         cl, err = parse_submit(r.stdout + r.stderr, len(jobs))
         if err:
             self.stop(f"{s}: drain submission not confirmed ({err}); see the newest "
