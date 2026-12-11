@@ -172,12 +172,32 @@ _LOG_RE = {
     "stride": re.compile(r"cafe -bq .*?--stride (\d+) --offset (\d+)"),
 }
 
+# Known failure signatures in a job log -> class (log entry 46, 2026-12-11). Checked in this order.
+#   sam_nofiles: the worker's SAM lookup of the snapshot returned nothing; transient (the same
+#                command one offset further got its files), so the job is simply drained again;
+#   offline:     an input file is on tape and not staged ([3010] File not online); drains cannot fix it.
+FAIL_SIGNATURES = (
+    ("sam_nofiles", re.compile(r"Can't find any files matching")),
+    ("offline", re.compile(r"File not online")),
+)
+FAIL_TEXT = {"sam_nofiles": "SAM lookup on the worker returned no files (transient)",
+             "offline": "an input file is on tape, not online (needs a prestage)"}
+
+
+def fail_class(text):
+    """The failure class of a job log (FAIL_SIGNATURES), or None."""
+    for name, rx in FAIL_SIGNATURES:
+        if rx.search(text):
+            return name
+    return None
+
 
 def parse_job_log(text):
     """Facts from a cafe_grid_script.sh log (the log of one job)."""
     g = lambda k: _LOG_RE[k].search(text)
     out = {"exit": None, "exposure": None, "spillpot": None, "spills": None, "records": None,
-           "wall_s": None, "site": None, "macro_done": bool(g("done")), "stride": None, "offset": None}
+           "wall_s": None, "site": None, "macro_done": bool(g("done")), "stride": None, "offset": None,
+           "fail": fail_class(text)}
     m = g("exit")
     if m:
         out["exit"] = int(m.group(1))

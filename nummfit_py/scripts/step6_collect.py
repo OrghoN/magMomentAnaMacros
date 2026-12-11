@@ -94,6 +94,8 @@ def main():
                 why.append(f"exit {j['exit']}")
             if not j["macro_done"]:
                 why.append("macro did not finish")
+            if j.get("fail"):
+                why.append(nt.FAIL_TEXT[j["fail"]])
             # which files the job read: job k must run with --stride NJOBS --offset k-1. A drain resubmits
             # with jobsub -N = number drained; a wrong mapping would read another job's files with the
             # same file count, which no other check sees (2026-12-10, before the Stage 3b drains)

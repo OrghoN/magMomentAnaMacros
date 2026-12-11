@@ -16,13 +16,21 @@ Every POLL minutes it:
        - running jobs with NumHolds > 0 (released ones, the same);
        - jobs running longer than HUNG_H hours (hung: entry 38, 0.7 MB for 13 h);
      the removed jobs reappear in the next drain list;
-  3. for each sample of the current stage whose jobs have all left the queue:
-       inventory (step6_collect.py --no-parquet), then
-       - this round's success (drained jobs now good) < MIN_ROUND_OK  -> STOP (not load:
-         a dCache/SAM problem; a ticket, not more drains);
-       - nothing left to drain, or MAX_ROUNDS rounds done            -> the sample is done;
-       - otherwise                                                    -> drain the rest (next round);
-  4. when every sample of the stage is done: all >= GOOD_FRAC good -> next stage; otherwise STOP.
+  3. for each sample of the current stage (and any undeferred sample of an earlier stage) whose
+     jobs have all left the queue: inventory (step6_collect.py --no-parquet), which classifies each
+     failed job from its log (nummfit.ntuple.FAIL_SIGNATURES), then
+       - jobs whose SAM file lookup returned nothing ("sam_nofiles") are transient: drained again,
+         and left out of the round's success fraction (log entry 46);
+       - this round's success among the other drained jobs < MIN_ROUND_OK -> STOP, with the
+         failure classes counted, for a human to read the logs (no more drains blindly);
+       - nothing left to drain, or MAX_ROUNDS rounds done with no SAM failure left,
+         or MAX_TOTAL_ROUNDS rounds done                                  -> the sample is done;
+       - otherwise                                                        -> drain the rest;
+     Samples without a CVMFS dataset cache list ask SAM live from every job; at most one of them
+     is submitted per cycle (STAGGER), so ~2 000 live lookups do not start at once (entry 46).
+     Deferred samples (state "defer"; e.g. input on tape, waiting for a prestage) are skipped;
+  4. when every non-deferred sample of the stage is done: all >= GOOD_FRAC good -> next stage
+     (the mail names the deferred ones); otherwise STOP.
 
 State, log and a status page: STATE_DIR (state.json, driver.log, status.md); Claude reads status.md.
 Restartable: the state is saved after every action. A submission without a recorded cluster (the
@@ -31,6 +39,9 @@ driver died in between) stops it for a human look rather than risking a double d
   python -I scripts/drain_driver.py adopt LOG [LOG ...]   # start state from drains already submitted
   python -I scripts/drain_driver.py run [--once] [--dry] [--mail ADDR] [--poll MIN]
   python -I scripts/drain_driver.py status                 # read-only
+  python -I scripts/drain_driver.py defer SAMPLE [...]     # skip a sample until undeferred
+  python -I scripts/drain_driver.py undefer SAMPLE [...]   # take it up again (its last round is not judged)
+  python -I scripts/drain_driver.py resume                 # clear a stop (then start `run` again)
 """
 import argparse
 import datetime as dt
@@ -64,6 +75,9 @@ STAGES = [
 GOOD_FRAC = 0.95       # a stage passes when every sample has >= 95 % good jobs
 MIN_ROUND_OK = 0.80    # a drain round with fewer good is an infrastructure problem: stop
 MAX_ROUNDS = 3         # drain rounds per sample (round 1 included)
+MAX_TOTAL_ROUNDS = 6   # extra rounds only for SAM-lookup failures, up to this many in all
+STAGGER = 1            # submissions per cycle of samples without a CVMFS cache list (live SAM lookups)
+CACHE_DIR = "/cvmfs/nova.osgstorage.org/analysis/sam-cache"   # CAFANA_DATASET_CACHE_DIR (log entry 27)
 HUNG_H = 6.0           # jobs take 0.5-2 h; the expected lifetime is 3 h
 MAX_QFAIL = 4          # consecutive failed queue queries (one per cycle) before stopping
 TOKEN_MIN = 30         # renew the bearer token when the last renewal is older than this (minutes)
@@ -81,25 +95,60 @@ def now():
 
 # ---------------------------------------------------------------- pure decisions (tests/test_drain_driver.py)
 def decide_sample(sd, inv):
-    """After a sample's jobs left the queue and a fresh inventory `inv` (njobs, good, drain list):
-    returns (action, info): ('stop', reason) | ('done', None) | ('submit', jobs)."""
+    """After a sample's jobs left the queue and a fresh inventory `inv` (njobs, good, drain list,
+    optional fail: {job: class}): returns (action, info): ('stop', reason) | ('done', None) | ('submit', jobs).
+    SAM-lookup failures ('sam_nofiles') are transient: they do not count against the round and get
+    extra rounds, up to MAX_TOTAL_ROUNDS."""
     drain = sorted(int(k) for k in inv["drain"])
+    fail = {int(k): v for k, v in (inv.get("fail") or {}).items()}
+    sam = {k for k in drain if fail.get(k) == "sam_nofiles"}
     last = sd["rounds"][-1] if sd["rounds"] else None
-    if last is not None:
+    if last is not None and not last.get("waived"):
         tried = set(last["jobs"])
         failed = tried & set(drain)
-        ok = 1 - len(failed) / len(tried) if tried else 1.0
-        last["result"] = {"ok_frac": ok, "failed": sorted(failed), "good": inv["good"], "at": now()}
+        judged = tried - (failed & sam)                 # jobs that got their file list
+        other = failed - sam
+        ok = 1 - len(other) / len(judged) if judged else 1.0
+        classes = {}
+        for k in failed:
+            c = fail.get(k) or "other"
+            classes[c] = classes.get(c, 0) + 1
+        last["result"] = {"ok_frac": ok, "failed": sorted(failed), "sam": len(failed & sam), "classes": classes,
+                          "good": inv["good"], "at": now()}
         if ok < MIN_ROUND_OK:
-            return "stop", (f"round {len(sd['rounds'])}: only {100 * ok:.0f} % of {len(tried)} drained jobs good "
-                            f"(< {100 * MIN_ROUND_OK:.0f} %): an infrastructure problem (dCache/SAM), not load")
-    if not drain or len(sd["rounds"]) >= MAX_ROUNDS:
+            cls = ", ".join(f"{c} {n}" for c, n in sorted(classes.items()))
+            return "stop", (f"round {len(sd['rounds'])}: only {100 * ok:.0f} % of the {len(judged)} drained jobs that "
+                            f"got their file list are good (< {100 * MIN_ROUND_OK:.0f} %); failures by class: {cls}. "
+                            "Read the failed jobs' logs (summary.md of the sample) before draining again "
+                            "(offline = input on tape: defer the sample and ask for a prestage)")
+    n = len(sd["rounds"])
+    if not drain or n >= MAX_TOTAL_ROUNDS:
         return "done", None
+    if n >= MAX_ROUNDS:
+        return ("submit", sorted(sam)) if sam else ("done", None)
     return "submit", drain
 
 
+def has_cache_list(defn, cache_dir=CACHE_DIR):
+    """True when CAFAna on the worker reads the file list from CVMFS rather than asking SAM.
+    An unreadable CVMFS path counts as no list (the cautious answer: stagger)."""
+    try:
+        return bool(defn) and os.path.isfile(os.path.join(cache_dir, f"{defn}.list"))
+    except OSError:
+        return False
+
+
+def active_samples(stage, samples_state, defer):
+    """Samples the cycle looks at: the current stage's, then earlier stages' not done and not deferred
+    (an undeferred sample whose stage already passed)."""
+    cur = [s for s in STAGES[stage][1] if s not in defer] if stage < len(STAGES) else []
+    late = [s for _, ss in STAGES[:stage] for s in ss
+            if s not in defer and s in samples_state and not samples_state[s].get("done")]
+    return cur, late
+
+
 def decide_stage(samples, invs):
-    """All samples of a stage done: ('next', None) or ('stop', reason)."""
+    """All (non-deferred) samples of a stage done: ('next', None) or ('stop', reason)."""
     bad = [f"{s} {invs[s]['good']}/{invs[s]['njobs']}" for s in samples
            if invs[s]["good"] < GOOD_FRAC * invs[s]["njobs"]]
     return ("stop", "below 95 % good: " + ", ".join(bad)) if bad else ("next", None)
@@ -278,7 +327,9 @@ class Driver:
             out = (r.stderr.strip() or r.stdout.strip())[-500:]
             return None, f"inventory of {s} failed (rc {r.returncode}, fresh summary: {bool(cands)}): {out}"
         j = json.load(open(max(cands, key=os.path.getmtime)))
-        return {"njobs": j["njobs"], "good": j["jobs_good"], "drain": j["drain"], "at": j["collected_at"]}, None
+        fail = {str(k): (j.get("jobs", {}).get(str(k)) or {}).get("fail") for k in j["drain"]}
+        return {"njobs": j["njobs"], "good": j["jobs_good"], "drain": j["drain"], "at": j["collected_at"],
+                "fail": {k: v for k, v in fail.items() if v}}, None
 
     def submit(self, s, jobs):
         sd = self.sd(s)
@@ -311,10 +362,11 @@ class Driver:
     def cycle(self):
         st = self.state
         if st["stopped"]:
-            self.log(f"stopped earlier: {st['stopped']['reason']} (clear 'stopped' in state.json to resume)")
+            self.log(f"stopped earlier: {st['stopped']['reason']} (`drain_driver.py resume` clears it)")
             return False
-        if st["stage"] >= len(STAGES):
-            self.log("all stages done")
+        defer = set(st.get("defer", []))
+        if st["stage"] >= len(STAGES) and not active_samples(st["stage"], st["samples"], defer)[1]:
+            self.log("all stages done" + (f"; deferred: {', '.join(sorted(defer))}" if defer else ""))
             return False
         q = self.queue()
         if q is None:
@@ -327,9 +379,12 @@ class Driver:
         gone = {(j["cluster"], j["proc"]) for j, _ in gone}
         q = [j for j in q if (j["cluster"], j["proc"]) not in gone and j["status"] not in (3, 4)]
 
-        name, samples = STAGES[st["stage"]]
+        name = STAGES[st["stage"]][0] if st["stage"] < len(STAGES) else "-"
+        samples, late = active_samples(st["stage"], st["samples"], defer)
+        snaps = nt.read_snapshots()
+        live_submitted = 0          # submissions this cycle of samples that ask SAM live (STAGGER)
         invs = {}
-        for s in samples:
+        for s in samples + late:
             sd = self.sd(s)
             if sd["pending_submit"]:
                 self.stop(f"{s}: a submission at {sd['pending_submit']['at']} has no recorded cluster (driver died?). "
@@ -343,25 +398,49 @@ class Driver:
             if sd["done"]:
                 invs[s] = sd["last_inventory"]
                 continue
+            live = not has_cache_list(snaps.get(s, {}).get("defn"))
+            if live and live_submitted >= STAGGER:
+                self.log(f"{s}: waiting for the next cycle (staggered: no CVMFS cache list, asks SAM live)")
+                continue
             inv, err = self.inventory(s)
             if err:
                 self.stop(err)
                 return False
             sd["last_inventory"] = {k: inv[k] for k in ("njobs", "good", "at")}
             act, info = decide_sample(sd, inv)
-            self.log(f"{s}: {inv['good']}/{inv['njobs']} good, {len(inv['drain'])} to drain -> {act}")
+            res = sd["rounds"][-1].get("result", {}) if sd["rounds"] else {}
+            sam = f" ({res['sam']} SAM-lookup failures last round, drained again)" if res.get("sam") else ""
+            self.log(f"{s}: {inv['good']}/{inv['njobs']} good, {len(inv['drain'])} to drain -> {act}{sam}")
             if act == "stop":
                 self.stop(f"{s}: {info}")
                 return False
             if act == "done":
                 sd["done"] = True
                 invs[s] = sd["last_inventory"]
-            elif not self.submit(s, info):
-                return False
+                if s in late:       # an undeferred sample of a stage that already passed
+                    li = sd["last_inventory"]
+                    if li["good"] < GOOD_FRAC * li["njobs"]:
+                        self.stop(f"{s} (taken up after its stage): below 95 % good: {li['good']}/{li['njobs']}")
+                        return False
+                    self.log(f"{s} (taken up after its stage) passed: {li['good']}/{li['njobs']}")
+                    self.mail(f"{s} passed", f"{s} {li['good']}/{li['njobs']}")
+            else:
+                if not self.submit(s, info):
+                    return False
+                live_submitted += live
             self.save()
-        if len(invs) == len(samples):
+        if st["stage"] >= len(STAGES):          # only leftovers were drained
+            if all(s in invs for s in late):
+                tail = f" Deferred, not drained: {', '.join(sorted(defer))}." if defer else ""
+                self.mail("all stages done", "Tell Claude: collect the samples (run_mc_pipeline.sh)." + tail)
+                self.write_status(q)
+                return False
+        elif all(s in invs for s in samples):
             act, info = decide_stage(samples, invs)
             summary = ", ".join(f"{s} {invs[s]['good']}/{invs[s]['njobs']}" for s in samples)
+            dfr = [s for s in STAGES[st["stage"]][1] if s in defer]
+            if dfr:
+                summary += "; deferred (not drained, not in the gate): " + ", ".join(dfr)
             if act == "stop":
                 self.stop(f"stage {name}: {info}")
                 return False
@@ -369,8 +448,9 @@ class Driver:
             self.mail(f"stage {name} passed", summary)
             st["stage"] += 1
             self.save()
-            if st["stage"] >= len(STAGES):
-                self.mail("all stages done", "Tell Claude: collect the samples (run_mc_pipeline.sh).")
+            if st["stage"] >= len(STAGES) and not [s for s in late if s not in invs]:
+                tail = f" Deferred, not drained: {', '.join(sorted(defer))}." if defer else ""
+                self.mail("all stages done", "Tell Claude: collect the samples (run_mc_pipeline.sh)." + tail)
                 self.write_status(q)
                 return False
             return self.cycle()        # start the next stage now
@@ -381,14 +461,23 @@ class Driver:
         st = self.state
         L = [f"# Drain driver status ({now()})\n",
              f"Stage: **{STAGES[st['stage']][0] if st['stage'] < len(STAGES) else 'all done'}**; "
-             f"stopped: {st['stopped']['reason'] if st['stopped'] else 'no'}; jobs removed so far: {len(st['removed'])}\n",
+             f"stopped: {st['stopped']['reason'] if st['stopped'] else 'no'}; jobs removed so far: {len(st['removed'])}; "
+             f"deferred: {', '.join(st.get('defer', [])) or 'none'}\n",
              "| sample | rounds (jobs → cluster) | last inventory | done |", "|---|---|---|---|"]
         for s, d in st["samples"].items():
-            rounds = "; ".join(f"{len(r['jobs'])} → {r['cluster']}" + (f" ({100 * r['result']['ok_frac']:.0f} % ok)" if "result" in r else "")
-                               for r in d["rounds"])
+            def rtxt(r):
+                t = f"{len(r['jobs'])} → {r['cluster']}"
+                if r.get("waived"):
+                    return t + " (not judged: deferred)"
+                if "result" in r:
+                    t += f" ({100 * r['result']['ok_frac']:.0f} % ok"
+                    t += f", {r['result']['sam']} SAM-lookup)" if r["result"].get("sam") else ")"
+                return t
+            rounds = "; ".join(rtxt(r) for r in d["rounds"])
             li = d.get("last_inventory")
             inv = "{good}/{njobs} at {at}".format(**li) if li else "-"
-            L.append(f"| {s} | {rounds or '-'} | {inv} | {'yes' if d['done'] else ''} |")
+            done = "yes" if d["done"] else ("deferred" if s in st.get("defer", []) else "")
+            L.append(f"| {s} | {rounds or '-'} | {inv} | {done} |")
         L.append("")
         if not self.a.dry:
             with open(os.path.join(STATE_DIR, "status.md"), "w") as f:
@@ -417,9 +506,43 @@ def adopt(a):
     d.save()
 
 
+def edit_state(a):
+    """defer / undefer samples, or clear a stop. Only state.json changes; no grid action.
+    Stop the running driver first: a running driver would overwrite the file with its own copy."""
+    d = Driver(a)
+    st = d.state
+    names = {s for _, ss in STAGES for s in ss}
+    bad = [s for s in a.logs if s not in names]
+    if bad:
+        sys.exit(f"unknown sample(s): {', '.join(bad)}")
+    if a.cmd == "resume":
+        if not st["stopped"]:
+            print("not stopped")
+            return
+        d.log(f"resume: stop cleared by hand (was: {st['stopped']['reason']})")
+        st["stopped"] = None
+    elif a.cmd == "defer":
+        if not a.logs:
+            sys.exit("defer SAMPLE [SAMPLE ...]")
+        st["defer"] = sorted(set(st.get("defer", [])) | set(a.logs))
+        d.log(f"defer {' '.join(a.logs)}: skipped until undeferred (deferred now: {', '.join(st['defer'])})")
+    else:
+        if not a.logs:
+            sys.exit("undefer SAMPLE [SAMPLE ...]")
+        st["defer"] = sorted(set(st.get("defer", [])) - set(a.logs))
+        for s in a.logs:
+            sd = d.sd(s)
+            sd["done"] = False
+            if sd["rounds"]:
+                sd["rounds"][-1]["waived"] = True   # its failures predate the fix (e.g. the prestage)
+        d.log(f"undefer {' '.join(a.logs)}: taken up again; their last round is not judged")
+    d.save()
+    print(f"state saved; deferred: {', '.join(st.get('defer', [])) or 'none'}; stopped: {bool(st['stopped'])}")
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["run", "adopt", "status"])
+    ap.add_argument("cmd", choices=["run", "adopt", "status", "defer", "undefer", "resume"])
     ap.add_argument("logs", nargs="*")
     ap.add_argument("--once", action="store_true")
     ap.add_argument("--dry", action="store_true", help="print the removals and submissions, do none, save nothing")
@@ -433,6 +556,9 @@ def main():
     if a.cmd == "adopt":
         a.dry = False
         return adopt(a)
+    if a.cmd in ("defer", "undefer", "resume"):
+        a.dry = False
+        return edit_state(a)
     if os.environ.get("NOVA_CLAUDE_GRANTS") and not a.dry:
         sys.exit("drain_driver.py run acts on the grid: run it in your own shell on the AL9 host, not in the Claude sandbox")
     d = Driver(a)
