@@ -20,6 +20,29 @@ Flux PCs, 0.3–5 GeV, quadrature over the 8 PCs (+1σ):
 | sig | 9.79 | 9.70 | +0.95 % (signal: new in v2; v1 method uses the SM ν-on-e spectrum) |
 | ibkg | 103.28 | 103.28 | -0.00 % |
 
+Detector shifts: our shifted samples against v1's dumps of the same shift (v1 selection; pass = within the MC error of the difference):
+
+| component | shift (v1 name) | window | v2 ntuples | v1 | difference | MC error (indep.) | pass |
+|---|---|---|---:|---:|---:|---:|---|
+| ibkg | calibup (calibup) | full | 1149.6 ± 1.3 | 1149.6 | -0.01 % | 0.16 % | yes |
+| ibkg | calibup (calibup) | sr | 642.2 ± 0.9 | 642.3 | -0.01 % | 0.21 % | yes |
+| ibkg | calibup (calibup) | sb | 507.4 ± 0.8 | 507.4 | -0.00 % | 0.24 % | yes |
+| ibkg | calibdown (calibdown) | full | 1337.7 ± 1.4 | 1337.7 | -0.00 % | 0.14 % | yes |
+| ibkg | calibdown (calibdown) | sr | 790.6 ± 1.0 | 790.6 | -0.00 % | 0.19 % | yes |
+| ibkg | calibdown (calibdown) | sb | 547.1 ± 0.9 | 547.1 | +0.00 % | 0.23 % | yes |
+| ibkg | ckvup (ckvup) | full | 1232.6 ± 1.3 | 1232.6 | -0.00 % | 0.15 % | yes |
+| ibkg | ckvup (ckvup) | sr | 706.4 ± 1.0 | 706.4 | -0.00 % | 0.20 % | yes |
+| ibkg | ckvup (ckvup) | sb | 526.2 ± 0.9 | 526.2 | +0.00 % | 0.23 % | yes |
+| ibkg | ckvdown (ckvdown) | full | 1251.4 ± 1.3 | 1251.4 | -0.00 % | 0.15 % | yes |
+| ibkg | ckvdown (ckvdown) | sr | 721.3 ± 1.0 | 721.4 | -0.00 % | 0.20 % | yes |
+| ibkg | ckvdown (ckvdown) | sb | 530.0 ± 0.9 | 530.0 | +0.00 % | 0.23 % | yes |
+| ibkg | lightlevelup (llup) | full | 1241.8 ± 1.3 | 1241.8 | -0.00 % | 0.15 % | yes |
+| ibkg | lightlevelup (llup) | sr | 712.8 ± 1.0 | 712.8 | -0.00 % | 0.20 % | yes |
+| ibkg | lightlevelup (llup) | sb | 529.0 ± 0.9 | 529.0 | -0.00 % | 0.23 % | yes |
+| ibkg | lightleveldown (lldown) | full | 1242.1 ± 1.3 | 1242.1 | -0.00 % | 0.15 % | yes |
+| ibkg | lightleveldown (lldown) | sr | 715.2 ± 1.0 | 715.2 | -0.00 % | 0.20 % | yes |
+| ibkg | lightleveldown (lldown) | sb | 526.9 ± 0.9 | 526.9 | +0.00 % | 0.23 % | yes |
+
 Counting μ₉₀: needs sig, ibkg, mbkg and obkg collected.
 
 **G3a (available components): PASS**

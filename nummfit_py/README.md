@@ -35,7 +35,7 @@ Run with the project venv, from this directory: `../../.venv/bin/python -I scrip
 | `grid_status.py` | 5 | per-job classification of a grid round from the logs alone (ok, dCache read, crash, empty, no log) → `results/step6/grid_status.md` |
 | `drain_lines.py` | 5 | drain command lines from the collector's inventories (`--first N` / `--skip-first N` for a canary); read-only |
 | `drain_driver.py` | 5 | **unattended staged drains**, started by the user with `nohup` on the AL9 host. Every 15 min it removes held, released and hung jobs, inventories finished samples, drains failures (≤ 3 rounds; SAM-lookup failures are transient and get up to 6), staggers the samples that ask SAM live (no CVMFS cache list; one per cycle), and advances a stage at ≥ 95 % good among the non-deferred samples. It stops and mails on anything abnormal, with the failure classes. State in `/exp/nova/data/users/$USER/nummfit/drain_driver/`. Subcommands: `status` (read-only); `defer` / `undefer` / `resume` (state edits; stop a running driver first). Refuses `run` inside the agent sandbox |
-| `step6_g3a.py` | 6 | gate G3a: yields, spectra and flux PCs against v1, per collected component |
+| `step6_g3a.py` | 6 | gate G3a: yields, spectra and flux PCs against v1, per collected component; each collected detector shift against v1's dump of the same shift |
 | `plots_mc.py` | 7, 9 | MC spectra, estimators, response, flux/xsec bands, Eθ², cut flow, sidebands, composition |
 | `threshold_study.py` | 7 | would a shower-energy threshold below 0.3 GeV help? (needs a `--emin 0.2` collection) → `results/step7/threshold*.md` |
 | `step8_fit.py` | 8 | systematic ladder and μ₉₀ for both estimators; v1 dumps fill in for components not yet collected |

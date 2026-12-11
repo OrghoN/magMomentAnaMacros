@@ -8,7 +8,11 @@ simulation dumps (the same events, G1b):
   * the binned spectrum on v1's edges, with a ratio panel (plot);
   * the flux PCs: the per-event ratios (rPCk) against v1's method on v1's dumps (fine-bin
     fractional shifts from v1's spectra). Pass if each component's quadrature total is within 2 %;
-  * the signal's flux response (new in v2; not in v1).
+  * the signal's flux response (new in v2; not in v1);
+  * detector shifts: per collected shifted sample of a background, the selected yields against v1's
+    dump of the same shift (v1ref.detsyst_scaled). Pass if within the MC error of the difference
+    (the G3a criterion, docs/v2_design.md section 9). One-sided shifts (calibshape, ageing) have no
+    v1 dump and are listed only. Loads selected rows only.
 When all four components are available, also the counting mu90 against the tech note
 (1.38 full / 1.25 SR, within 0.01), with the detector terms from the tech note until our shifted
 samples are collected.
@@ -40,6 +44,49 @@ def ours(comp, base):
         return None
     sel = rg.v1_selected(d)
     return {k: v[sel] for k, v in d.items() if not k.startswith("_")} | {"_sample": d["_sample"]}
+
+
+V1_SHIFT_NAME = {"lightlevelup": "llup", "lightleveldown": "lldown"}     # ours -> v1's dump name; others equal
+SEL_FILTER = [("passV1Full", ">", 0.5), ("shwCalE", ">", 0.3), ("shwCalE", "<=", 5.0)]
+
+
+def det_shifts(comp, base):
+    """G3a detector-shift rows for one background component: [{shift, v1_shift, windows{...}, ok}]."""
+    fam = nt.COMPONENTS[comp]["family"]
+    names = [x for pair in nt.SHIFT_PAIRS[fam].values() for x in pair] + nt.SHIFT_ONESIDED[fam]
+    v1det = None
+    rows = []
+    for sh in names:
+        if not nt.available(f"{fam}_{sh}", base):
+            continue
+        d = nt.component(comp, shift=sh, columns=["shwCalE", "passV1Full"], base=base, filters=SEL_FILTER)
+        if fam == "nd":                     # v1's ND convention, as the nominal comparison
+            sm = nt.summary(d["_sample"], base)
+            d["w"] = d["w"] * sm["spillpot_sum"] / sm["exposure_sum"]
+        o = r.window_sums(d["shwCalE"], d["w"])
+        v1n = V1_SHIFT_NAME.get(sh, sh)
+        row = {"shift": sh, "v1_shift": v1n, "windows": {}}
+        if v1n not in r.DETSYST_ORDER:
+            row["ok"] = None                # one-sided: no v1 dump to compare with
+            row["windows"] = {w: dict(ours=o[w], ours_err=o[w + "_err"]) for w in ("full", "sr", "sb")}
+            rows.append(row)
+            continue
+        if v1det is None:
+            v1det = r.detsyst_scaled(comp)
+        if v1det.get(v1n) is None:
+            row["ok"] = None
+            row["note"] = "missing in v1"
+            rows.append(row)
+            continue
+        g = r.window_sums(*v1det[v1n])
+        for w in ("full", "sr", "sb"):
+            rel = o[w] / g[w] - 1
+            err = np.hypot(o[w + "_err"], g[w + "_err"]) / g[w]
+            row["windows"][w] = dict(ours=o[w], ours_err=o[w + "_err"], v1=g[w], rel_diff=rel, rel_err_indep=err,
+                                     ok=bool(abs(rel) <= err))
+        row["ok"] = all(x["ok"] for x in row["windows"].values())
+        rows.append(row)
+    return rows
 
 
 def main():
@@ -113,6 +160,14 @@ def main():
         rx.set_xlabel("Shower calE [GeV]")
         ps.save(fig, os.path.join(a.out, f"g3a_{comp}_vs_v1.png"))
 
+    rep["detector"] = {}
+    for comp in nt.BKG:
+        if comp in have:
+            rows = det_shifts(comp, a.base)
+            if rows:
+                rep["detector"][comp] = rows
+                rep["pass"] &= all(x["ok"] is not False for x in rows)
+
     if all(k in have for k in ["sig", "ibkg", "mbkg", "obkg"]):
         rep["counting"] = {}
         for win, emax in (("full", 5.0), ("sr", 1.43)):
@@ -155,6 +210,23 @@ def main():
             note = " (signal: new in v2; v1 method uses the SM ν-on-e spectrum)" if comp == "sig" else ""
             L.append(f"| {comp} | {fl['total_ours']:.2f} | {fl['total_v1method']:.2f} | {100 * fl['rel_diff']:+.2f} %{note} |")
     L.append("")
+    if rep["detector"]:
+        L += ["Detector shifts: our shifted samples against v1's dumps of the same shift (v1 selection; "
+              "pass = within the MC error of the difference):", "",
+              "| component | shift (v1 name) | window | v2 ntuples | v1 | difference | MC error (indep.) | pass |",
+              "|---|---|---|---:|---:|---:|---:|---|"]
+        for comp, rows in rep["detector"].items():
+            for x in rows:
+                if x["ok"] is None:
+                    why = x.get("note", "one-sided, no v1 dump")
+                    L.append(f"| {comp} | {x['shift']} | — | " + (f"{x['windows']['full']['ours']:.1f} (full)" if x["windows"] else "") + f" | — | {why} | | — |")
+                    continue
+                for w, y in x["windows"].items():
+                    L.append(f"| {comp} | {x['shift']} ({x['v1_shift']}) | {w} | {y['ours']:.1f} ± {y['ours_err']:.1f} | {y['v1']:.1f} | "
+                             f"{100 * y['rel_diff']:+.2f} % | {100 * y['rel_err_indep']:.2f} % | {'yes' if y['ok'] else '**no**'} |")
+        L.append("")
+    else:
+        L += ["Detector shifts: no shifted sample collected.", ""]
     if isinstance(rep["counting"], dict):
         for win, cnt in rep["counting"].items():
             L.append(f"Counting {win}: μ₉₀ = {cnt['mu90']:.3f} (tech note {cnt['tn']}), S = {cnt['S']:.1f}, B = {cnt['B']:.1f}, "
