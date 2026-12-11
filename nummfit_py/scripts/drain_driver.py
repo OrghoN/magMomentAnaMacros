@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Unattended Stage 3b drain driver (docs/next_steps.md H5). YOU run it, in your own shell on the AL9
-host, after `source setup_nova.sh`, with nohup (not tmux: the NOvA docs warn that tmux on the GPVMs is
-unreliable), and keep your Kerberos ticket alive (jobsub's vault token is in ~). It refuses to act
-from inside the Claude sandbox.
+"""Unattended Stage 3b drain driver (docs/v2_design.md §4, route step 4; how to start it:
+docs/next_steps.md). YOU run it, in your own shell on the AL9 host, after `source setup_nova.sh`,
+with nohup (not tmux: the NOvA docs warn that tmux on the GPVMs is unreliable), and keep your
+Kerberos ticket alive (jobsub's vault token is in ~). It refuses to act from inside the Claude
+sandbox.
   nohup python -I scripts/drain_driver.py run --mail ADDR >> STATE_DIR/nohup.out 2>&1 &
 
 Every POLL minutes it:
@@ -14,7 +15,7 @@ Every POLL minutes it:
      the removed jobs reappear in the next drain list;
   3. for each sample of the current stage whose jobs have all left the queue:
        inventory (step6_collect.py --no-parquet), then
-       - this round's success (drained jobs now good) < MIN_ROUND_OK  -> STOP (H5 step 5: not load,
+       - this round's success (drained jobs now good) < MIN_ROUND_OK  -> STOP (not load:
          a dCache/SAM problem; a ticket, not more drains);
        - nothing left to drain, or MAX_ROUNDS rounds done            -> the sample is done;
        - otherwise                                                    -> drain the rest (next round);
@@ -57,7 +58,7 @@ STAGES = [
     ("d", ["nd_calibup", "nd_calibdown", "nd_calibshape", "nd_ckvup"]),
     ("e", ["nd_ckvdown", "nd_lightlevelup", "nd_lightleveldown", "nd_detectorageing"]),
 ]
-GOOD_FRAC = 0.95       # a stage passes when every sample has >= 95 % good jobs (H5)
+GOOD_FRAC = 0.95       # a stage passes when every sample has >= 95 % good jobs
 MIN_ROUND_OK = 0.80    # a drain round with fewer good is an infrastructure problem: stop
 MAX_ROUNDS = 3         # drain rounds per sample (round 1 included)
 HUNG_H = 6.0           # jobs take 0.5-2 h; the expected lifetime is 3 h
@@ -80,7 +81,7 @@ def decide_sample(sd, inv):
         last["result"] = {"ok_frac": ok, "failed": sorted(failed), "good": inv["good"], "at": now()}
         if ok < MIN_ROUND_OK:
             return "stop", (f"round {len(sd['rounds'])}: only {100 * ok:.0f} % of {len(tried)} drained jobs good "
-                            f"(< {100 * MIN_ROUND_OK:.0f} %): an infrastructure problem (H5 step 5), not load")
+                            f"(< {100 * MIN_ROUND_OK:.0f} %): an infrastructure problem (dCache/SAM), not load")
     if not drain or len(sd["rounds"]) >= MAX_ROUNDS:
         return "done", None
     return "submit", drain
