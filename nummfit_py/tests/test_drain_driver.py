@@ -83,3 +83,9 @@ def test_jobsub_error_drops_tracing_noise():
             "Note: tracing not available here.\n")
     assert dd.jobsub_error(text) == "Error: NameError: jobsub_q needs -G group or $GROUP in the environment."
     assert dd.jobsub_error("") == "(no output)"
+
+
+def test_inventory_rc():
+    # step6_collect exits 2 when jobs remain to drain: that is the normal pre-drain state (2026-12-11 stop)
+    assert dd.inventory_ok(2, True) and dd.inventory_ok(0, True) and dd.inventory_ok(1, True)
+    assert not dd.inventory_ok(2, False) and not dd.inventory_ok(-9, True)

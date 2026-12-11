@@ -110,6 +110,13 @@ def cleanup_targets(queue, managed, t_now):
     return out
 
 
+def inventory_ok(rc, fresh_summary):
+    """step6_collect.py exits 0 (complete), 2 (jobs to drain: the normal case here) or 1 (no good job:
+    also a sample to drain); any of these with a freshly written summary is a usable inventory. A crash
+    or an unknown sample writes no summary."""
+    return rc in (0, 1, 2) and fresh_summary
+
+
 def jobsub_error(text):
     """The informative part of a failed jobsub command's output: drops jobsub_lite's harmless
     tracing noise (OTEL_EXPORTER_JAEGER_ENDPOINT traceback) and blank lines; the last 600 chars."""
@@ -231,8 +238,9 @@ class Driver:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=4 * 3600, cwd=PYROOT)
         cands = [os.path.join(nt.MERGED, s, f) for f in ("summary_inventory.json", "summary.json")]
         cands = [c for c in cands if os.path.exists(c) and os.path.getmtime(c) >= t0 - 1]
-        if r.returncode != 0 or not cands:
-            return None, f"inventory of {s} failed (rc {r.returncode}): {r.stderr.strip()[-500:]}"
+        if not inventory_ok(r.returncode, bool(cands)):
+            out = (r.stderr.strip() or r.stdout.strip())[-500:]
+            return None, f"inventory of {s} failed (rc {r.returncode}, fresh summary: {bool(cands)}): {out}"
         j = json.load(open(max(cands, key=os.path.getmtime)))
         return {"njobs": j["njobs"], "good": j["jobs_good"], "drain": j["drain"], "at": j["collected_at"]}, None
 
