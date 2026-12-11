@@ -33,8 +33,8 @@ if [ "${SKIP_COLLECT:-0}" != 1 ]; then
     done
 fi
 echo "=== G3a";   nice -n 10 $PY scripts/step6_g3a.py || rc=1
-echo "=== plots"; nice -n 10 $PY scripts/plots_mc.py > /dev/null && echo "plots: $RES/plots/plots.md"
-echo "=== fit";   nice -n 10 $PY scripts/step8_fit.py
+echo "=== plots"; nice -n 10 $PY scripts/plots_mc.py > /dev/null && echo "plots: $RES/plots/plots.md" || { echo "=== plots FAILED"; rc=1; }
+echo "=== fit";   nice -n 10 $PY scripts/step8_fit.py || { echo "=== fit FAILED"; rc=1; }
 echo "=== done rc=$rc"
 exit $rc
 } 2>&1 | tee "$LOG"

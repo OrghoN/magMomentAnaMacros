@@ -136,21 +136,29 @@ def region_inputs(have, specs, base):
                          for h in hs]
                 prev = o["det"].get(skey)
                 o["det"][skey] = delta if prev is None else [prev[0] + delta[0], None if delta[1] is None else prev[1] + delta[1]]
-        # cross-section knobs: read in chunks (selection columns + a few knobs at a time), once for all specs
+        # cross-section knobs: read in chunks (a few knobs at a time), once for all specs. A chunk
+        # holds only its rXS columns: component() selects rows from categoryV1/isVtxCont alone, so
+        # its rows are the nominal d's rows in the same order, and the estimator, weight and region
+        # masks are taken from d (reloading BASE_COLUMNS per chunk overran the 4 GB memory guard
+        # once MEC, 3.6 M rows, was collected; implementation_log entry 56).
         xs = nt.xsec_columns(d["_sample"], base)
         names = sorted({x[4:-2] for x in xs})
+        dcells = list(each(d))
         for i in range(0, len(names), 12):
             chunk = names[i:i + 12]
-            dx = nt.component(c, columns=nt.BASE_COLUMNS + [f"rXS_{n}{s}" for n in chunk for s in ("up", "dn")], base=base)
+            dx = nt.component(c, columns=[f"rXS_{n}{s}" for n in chunk for s in ("up", "dn")], base=base)
+            if not np.array_equal(dx["w"], d["w"]):
+                raise RuntimeError(f"{c}: cross-section chunk rows do not match the nominal rows")
             live = [n for n in chunk if not (np.all(dx[f"rXS_{n}up"] == 1) and np.all(dx[f"rXS_{n}dn"] == 1))]
-            for est, edges, o, m in each(dx):
-                x, w = dx[est][m], dx["w"][m]
+            for est, edges, o, m in dcells:
+                x, w = d[est][m], d["w"][m]
                 for n in live:
                     t = [nt.binned(x, w * (dx[f"rXS_{n}up"][m] - 1), edges)[0],
                          nt.binned(x, w * (dx[f"rXS_{n}dn"][m] - 1), edges)[0]]
                     prev = o["xsec"].get(n)
                     o["xsec"][n] = t if prev is None else [prev[0] + t[0], prev[1] + t[1]]
             del dx
+        del dcells
     for regs in out.values():
         for o in regs.values():
             if o["det"]:
@@ -350,7 +358,8 @@ def main():
                 dd += nt.binned(d[est][m], d["w"][m] * (d[f"rPC{pc}dn"][m] - 1), FIT_EDGES)[0]
             var_flux += 0.5 * (du ** 2 + dd ** 2)
         bands = {"flux": var_flux}
-        # xsec: read the rXS columns for selected rows only
+        # xsec: read the rXS columns for selected rows only, 12 knobs at a time (all at once
+        # overran the 4 GB memory guard once MEC was collected; implementation_log entry 56)
         var_x = np.zeros_like(nom)
         nx = 0
         for c in bkgs:
@@ -359,16 +368,20 @@ def main():
             if not xs:
                 continue
             filt = [("passV1Full", ">", 0.5), ("shwCalE", ">", 0.3), ("shwCalE", "<=", 5.0)]
-            dx = nt.component(c, columns=[est, "shwCalE", "passV1Full"] + xs, base=a.base, filters=filt)
             names = sorted({x[4:-2] for x in xs})
-            for n in names:
-                up, dn = dx[f"rXS_{n}up"], dx[f"rXS_{n}dn"]
-                if np.all(up == 1) and np.all(dn == 1):
-                    continue
-                nx += 1
-                du = nt.binned(dx[est], dx["w"] * (up - 1), FIT_EDGES)[0]
-                dd = nt.binned(dx[est], dx["w"] * (dn - 1), FIT_EDGES)[0]
-                var_x += 0.5 * (du ** 2 + dd ** 2)
+            for i in range(0, len(names), 12):
+                chunk = names[i:i + 12]
+                dx = nt.component(c, columns=[est] + [f"rXS_{n}{s}" for n in chunk for s in ("up", "dn")],
+                                  base=a.base, filters=filt)
+                for n in chunk:
+                    up, dn = dx[f"rXS_{n}up"], dx[f"rXS_{n}dn"]
+                    if np.all(up == 1) and np.all(dn == 1):
+                        continue
+                    nx += 1
+                    du = nt.binned(dx[est], dx["w"] * (up - 1), FIT_EDGES)[0]
+                    dd = nt.binned(dx[est], dx["w"] * (dn - 1), FIT_EDGES)[0]
+                    var_x += 0.5 * (du ** 2 + dd ** 2)
+                del dx
         if nx:
             bands["xsec"] = var_x
         for name, var in bands.items():
