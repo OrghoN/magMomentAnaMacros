@@ -57,13 +57,13 @@ Test bins: the fit edges inside each region, merged to ≥ 10 expected events. C
 
 | region | test bins [GeV] | B | σ stat | σ syst | detectable: total | detectable per component | terms |
 |---|---|---:|---:|---:|---:|---|---|
-| SB_E | 1.44, 2, 3, 5 | 532.0 | 4.3 % | 8.2 % | 26 % | ibkg 26 % | MC stat; flux |
-| SB_THETA | 0.3, 0.7, 5 | 32.6 | 17.5 % | 8.4 % | 48 % | ibkg 48 % | MC stat; flux |
-| SB_PI | 0.3, 0.4, 0.5, 0.7, 1, 1.43, 2, 3, 5 | 342.1 | 5.4 % | 8.4 % | 39 % | ibkg 39 % | MC stat; flux |
-| SB_NUONE | 0.3, 0.4, 0.5, 0.7, 1, 1.43, 2, 3, 5 | 683.6 | 3.8 % | 8.2 % | 35 % | ibkg 35 % | MC stat; flux |
-| SB_F | 0.3, 0.4, 0.7, 5 | 51.5 | 13.9 % | 8.4 % | 46 % | ibkg 46 % | MC stat; flux |
-| SB_THETA_V1 | 0.3, 5 | 10.6 | 30.7 % | 8.5 % | 62 % | ibkg 62 % | MC stat; flux |
-| SB_H | 5, 10 | 3.0 | 57.5 % | 7.9 % | 114 % | ibkg 114 % | MC stat; flux |
+| SB_E | 1.44, 2, 3, 5 | 532.0 | 4.3 % | 8.9 % | 27 % | ibkg 27 % | MC stat; flux; detector (calib, ckv, ll) |
+| SB_THETA | 0.3, 0.7, 5 | 32.6 | 17.5 % | 11.0 % | 50 % | ibkg 50 % | MC stat; flux; detector (calib, ckv, ll) |
+| SB_PI | 0.3, 0.4, 0.5, 0.7, 1, 1.43, 2, 3, 5 | 342.1 | 5.4 % | 8.7 % | 40 % | ibkg 40 % | MC stat; flux; detector (calib, ckv, ll) |
+| SB_NUONE | 0.3, 0.4, 0.5, 0.7, 1, 1.43, 2, 3, 5 | 683.6 | 3.8 % | 10.0 % | 39 % | ibkg 39 % | MC stat; flux; detector (calib, ckv, ll) |
+| SB_F | 0.3, 0.4, 0.7, 5 | 51.5 | 13.9 % | 9.5 % | 47 % | ibkg 47 % | MC stat; flux; detector (calib, ckv, ll) |
+| SB_THETA_V1 | 0.3, 5 | 10.6 | 30.7 % | 19.0 % | 71 % | ibkg 71 % | MC stat; flux; detector (calib, ckv, ll) |
+| SB_H | 5, 10 | 3.0 | 57.5 % | 10.3 % | 114 % | ibkg 114 % | MC stat; flux; detector (calib, ckv, ll) |
 
 ## G4 sideband tests on MC: bins and power, Transformer N0
 
@@ -71,13 +71,13 @@ Test bins: the fit edges inside each region, merged to ≥ 10 expected events. C
 
 | region | test bins [GeV] | B | σ stat | σ syst | detectable: total | detectable per component | terms |
 |---|---|---:|---:|---:|---:|---|---|
-| SB_E | 1.44, 2, 3, 5 | 465.4 | 4.6 % | 8.2 % | 26 % | ibkg 26 % | MC stat; flux |
-| SB_THETA | 0.3, 0.7, 5 | 30.9 | 18.0 % | 8.3 % | 49 % | ibkg 49 % | MC stat; flux |
-| SB_PI | 0.3, 0.4, 0.5, 0.7, 1, 1.43, 2, 3, 5 | 332.3 | 5.5 % | 8.4 % | 39 % | ibkg 39 % | MC stat; flux |
-| SB_NUONE | 0.3, 0.4, 0.5, 0.7, 1, 1.43, 2, 3, 5 | 667.0 | 3.9 % | 8.2 % | 35 % | ibkg 35 % | MC stat; flux |
-| SB_F | 0.3, 0.7, 1, 5 | 51.4 | 13.9 % | 8.4 % | 46 % | ibkg 46 % | MC stat; flux |
-| SB_THETA_V1 | 0.3, 5 | 9.4 | 32.6 % | 8.5 % | 66 % | ibkg 66 % | MC stat; flux |
-| SB_H | 5, 10 | 1.7 | 76.6 % | 8.1 % | 151 % | ibkg 151 % | MC stat; flux |
+| SB_E | 1.44, 2, 3, 5 | 465.4 | 4.6 % | 9.4 % | 29 % | ibkg 29 % | MC stat; flux; detector (calib, ckv, ll) |
+| SB_THETA | 0.3, 0.7, 5 | 30.9 | 18.0 % | 10.9 % | 51 % | ibkg 51 % | MC stat; flux; detector (calib, ckv, ll) |
+| SB_PI | 0.3, 0.4, 0.5, 0.7, 1, 1.43, 2, 3, 5 | 332.3 | 5.5 % | 8.7 % | 40 % | ibkg 40 % | MC stat; flux; detector (calib, ckv, ll) |
+| SB_NUONE | 0.3, 0.4, 0.5, 0.7, 1, 1.43, 2, 3, 5 | 667.0 | 3.9 % | 10.0 % | 40 % | ibkg 40 % | MC stat; flux; detector (calib, ckv, ll) |
+| SB_F | 0.3, 0.7, 1, 5 | 51.4 | 13.9 % | 9.5 % | 47 % | ibkg 47 % | MC stat; flux; detector (calib, ckv, ll) |
+| SB_THETA_V1 | 0.3, 5 | 9.4 | 32.6 % | 18.4 % | 73 % | ibkg 73 % | MC stat; flux; detector (calib, ckv, ll) |
+| SB_H | 5, 10 | 1.7 | 76.6 % | 19.9 % | 155 % | ibkg 155 % | MC stat; flux; detector (calib, ckv, ll) |
 
 ## Background composition (v1 selection, 0.3–5 GeV, shower calE)
 
