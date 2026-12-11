@@ -26,8 +26,10 @@ Every POLL minutes it:
        - nothing left to drain, or MAX_ROUNDS rounds done with no SAM failure left,
          or MAX_TOTAL_ROUNDS rounds done                                  -> the sample is done;
        - otherwise                                                        -> drain the rest;
-     Samples without a CVMFS dataset cache list ask SAM live from every job; at most one of them
-     is submitted per cycle (STAGGER), so ~2 000 live lookups do not start at once (entry 46).
+     Samples without a CVMFS dataset cache list ask SAM live from every job; at most STAGGER of
+     them are submitted per cycle, so ~2 000 live lookups do not start at once (entry 46). Samples
+     are visited fewest rounds first (stage order among equals), so the re-drains of the first
+     samples do not hold the slots while later samples wait for their round 2 (entry 53);
      Deferred samples (state "defer"; e.g. input on tape, waiting for a prestage) are skipped;
   4. when every non-deferred sample of the stage is done: all >= GOOD_FRAC good -> next stage
      (the mail names the deferred ones); otherwise STOP.
@@ -76,7 +78,7 @@ GOOD_FRAC = 0.95       # a stage passes when every sample has >= 95 % good jobs
 MIN_ROUND_OK = 0.80    # a drain round with fewer good is an infrastructure problem: stop
 MAX_ROUNDS = 3         # drain rounds per sample (round 1 included)
 MAX_TOTAL_ROUNDS = 6   # extra rounds only for SAM-lookup failures, up to this many in all
-STAGGER = 1            # submissions per cycle of samples without a CVMFS cache list (live SAM lookups)
+STAGGER = 2            # submissions per cycle of samples without a CVMFS cache list (live SAM lookups); 1 until entry 53
 CACHE_DIR = "/cvmfs/nova.osgstorage.org/analysis/sam-cache"   # CAFANA_DATASET_CACHE_DIR (log entry 27)
 HUNG_H = 6.0           # jobs take 0.5-2 h; the expected lifetime is 3 h
 MAX_QFAIL = 4          # consecutive failed queue queries (one per cycle) before stopping
@@ -384,7 +386,9 @@ class Driver:
         snaps = nt.read_snapshots()
         live_submitted = 0          # submissions this cycle of samples that ask SAM live (STAGGER)
         invs = {}
-        for s in samples + late:
+        # fewest rounds first (stable: stage order among equals), so no sample starves for a live slot
+        order = sorted(samples + late, key=lambda s: len(st["samples"].get(s, {}).get("rounds", [])))
+        for s in order:
             sd = self.sd(s)
             if sd["pending_submit"]:
                 self.stop(f"{s}: a submission at {sd['pending_submit']['at']} has no recorded cluster (driver died?). "

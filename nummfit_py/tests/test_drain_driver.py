@@ -214,10 +214,31 @@ def test_cycle_staggers_live_samples_and_skips_deferred(tmp_path, monkeypatch):
     monkeypatch.setattr(d, "inventory", lambda s: (seen.append(s), (inv_f(10, 250, [1, 2], {}), None))[1])
     monkeypatch.setattr(d, "submit", lambda s, jobs: subs.append(s) or True)
     assert d.cycle() is True
-    assert subs == ["mec_nominal"] and seen == ["mec_nominal"]          # one live submission per cycle
+    first = [x for x in samples if x != "mec_llup"][:dd.STAGGER]
+    assert subs == first and seen == first                              # STAGGER live submissions per cycle
     assert "mec_llup" not in d.state["samples"]                         # deferred: untouched
     log = (tmp_path / "driver.log").read_text()
-    assert "mec_calibup: waiting for the next cycle (staggered" in log
+    nxt = [x for x in samples if x != "mec_llup"][dd.STAGGER]
+    assert f"{nxt}: waiting for the next cycle (staggered" in log
+
+
+def test_cycle_gives_live_slots_to_fewest_rounds(tmp_path, monkeypatch):
+    """Entry 53: re-drains of the first samples must not starve samples still on fewer rounds."""
+    samples = [x for x in dd.STAGES[1][1] if x != "mec_llup"]
+    st = {x: {"rounds": [{"jobs": [1], "cluster": f"{100 + i}@x"}] * (3 if i < 3 else 1), "done": False, "pending_submit": None,
+              "last_inventory": None} for i, x in enumerate(samples)}
+    state = {"stage": 1, "samples": st, "stopped": None, "removed": [], "created": "t", "defer": ["mec_llup"]}
+    d, _ = _driver(tmp_path, monkeypatch, state)
+    monkeypatch.setattr(d, "queue", lambda: [])
+    monkeypatch.setattr(d, "original_clusters", lambda: {})
+    monkeypatch.setattr(dd.nt, "read_snapshots", lambda: {s: {"defn": "D_" + s} for s in samples})
+    monkeypatch.setattr(dd, "has_cache_list", lambda defn: False)
+    monkeypatch.setattr(d, "inventory", lambda s: (inv_f(10, 250, [1, 2], {}), None))
+    monkeypatch.setattr(dd, "decide_sample", lambda sd, inv: ("submit", [1, 2]))
+    subs = []
+    monkeypatch.setattr(d, "submit", lambda s, jobs: subs.append(s) or True)
+    assert d.cycle() is True
+    assert subs == samples[3:3 + dd.STAGGER]                            # the 1-round samples go first
     assert "deferred: mec_llup" in (tmp_path / "status.md").read_text()
 
 
