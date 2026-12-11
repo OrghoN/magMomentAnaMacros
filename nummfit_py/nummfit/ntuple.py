@@ -107,28 +107,81 @@ def scale(sample, base=MERGED, pot_target=POT_TARGET):
     return pot_target / pot_of(sample, base)
 
 
-def load(sample, columns=None, base=MERGED, filters=None):
-    """Events of a collected sample as {column: np.ndarray}; `columns` None = BASE_COLUMNS + PCs."""
+_OPS = {"==": np.equal, "!=": np.not_equal, "<": np.less, "<=": np.less_equal, ">": np.greater, ">=": np.greater_equal}
+
+
+def load(sample, columns=None, base=MERGED, filters=None, row_mask=None, mask_columns=()):
+    """Events of a collected sample as {column: np.ndarray}; `columns` None = BASE_COLUMNS + PCs.
+
+    filters: [(column, op, value), ...], ANDed, op one of _OPS (the pyarrow tuple syntax).
+    row_mask: optional fn({column: array}) -> bool array over `mask_columns`, ANDed with filters.
+
+    Streams the file one row group at a time: pass 1 reads only the filter/mask columns and counts
+    the kept rows, pass 2 fills preallocated arrays. Peak memory is the result plus one row group.
+    (pq.read_table(filters=...) decodes every row of every column first: a 0.5 GB component peaked
+    at 2.7 GB RSS, and plots_mc.py was OOM-killed on the shared GPVM; implementation_log entry 49.)"""
     import pyarrow.parquet as pq
-    cols = columns or (BASE_COLUMNS + PC_COLUMNS)
     path = os.path.join(sample_dir(sample, base), "events.parquet")
-    have = set(pq.ParquetFile(path).schema_arrow.names)
-    t = pq.read_table(path, columns=[c for c in cols if c in have], filters=filters)
-    return {c: t.column(c).to_numpy() for c in t.column_names}
+    pf = pq.ParquetFile(path)
+    schema = pf.schema_arrow
+    cols = [c for c in dict.fromkeys(columns or (BASE_COLUMNS + PC_COLUMNS)) if c in schema.names]
+    filters = list(filters or [])
+    for c, op, _ in filters:
+        if op not in _OPS:
+            raise ValueError(f"filter op {op!r} not supported (use one of {sorted(_OPS)})")
+        if c not in schema.names:
+            raise KeyError(f"filter column {c!r} not in {path}")
+    sel_cols = list(dict.fromkeys([f[0] for f in filters] + list(mask_columns)))
+    masks = []
+    for i in range(pf.num_row_groups):
+        if not sel_cols:
+            masks.append(None)
+            continue
+        g = pf.read_row_group(i, columns=sel_cols)
+        g = {c: g.column(c).to_numpy() for c in sel_cols}
+        m = np.ones(len(g[sel_cols[0]]), bool)
+        for c, op, v in filters:
+            m &= _OPS[op](g[c], v)
+        if row_mask is not None:
+            m &= np.asarray(row_mask(g), bool)
+        masks.append(m)
+    n = sum(pf.metadata.row_group(i).num_rows if m is None else int(m.sum()) for i, m in enumerate(masks))
+    out = {c: np.empty(n, dtype=schema.field(c).type.to_pandas_dtype()) for c in cols}
+    pos = 0
+    for i, m in enumerate(masks):
+        k = pf.metadata.row_group(i).num_rows if m is None else int(m.sum())
+        if k == 0 or not cols:
+            continue
+        g = pf.read_row_group(i, columns=cols)
+        for c in cols:
+            a = g.column(c).to_numpy()
+            out[c][pos:pos + k] = a if m is None else a[m]
+        pos += k
+    return out
+
+
+def component_mask(comp, d):
+    """Row mask of a component, as G1b (needs categoryV1, isVtxCont)."""
+    cat = d["categoryV1"]
+    if comp == "sig":
+        return (cat == 1) & (d["isVtxCont"] > 0.5)
+    return cat == CATEGORY[comp]
+
+
+def component_weight(comp, d):
+    """Raw (un-normalised) weight of a component's rows, as G1b."""
+    if comp == "ibkg":
+        return d["wPPFX"] * d["wRadCorr"]
+    if comp == "sig":
+        return d["wPPFX"] * d["wNuMM"]
+    if comp in ("mbkg", "obkg"):
+        return d["wPPFX"] * d["wXSecGenie"]
+    raise KeyError(comp)
 
 
 def component_mask_weight(comp, d):
     """Row mask and raw (un-normalised) weight of a component, as G1b."""
-    cat = d["categoryV1"]
-    if comp == "ibkg":
-        return cat == 1, d["wPPFX"] * d["wRadCorr"]
-    if comp == "sig":
-        return (cat == 1) & (d["isVtxCont"] > 0.5), d["wPPFX"] * d["wNuMM"]
-    if comp == "mbkg":
-        return cat == 2, d["wPPFX"] * d["wXSecGenie"]
-    if comp == "obkg":
-        return cat == 3, d["wPPFX"] * d["wXSecGenie"]
-    raise KeyError(comp)
+    return component_mask(comp, d), component_weight(comp, d)
 
 
 CATEGORY = {"sig": 1, "ibkg": 1, "mbkg": 2, "obkg": 3}
@@ -137,19 +190,42 @@ CATEGORY = {"sig": 1, "ibkg": 1, "mbkg": 2, "obkg": 3}
 def component(comp, shift="nominal", columns=None, base=MERGED, filters=None):
     """Rows of one component in one sample (nominal or a detector shift), with `w` POT-scaled to
     POT_TARGET. Returns None if the sample has not been collected. Rows are filtered on
-    categoryV1 at read time (and on `filters`, pyarrow syntax), so only the component is in memory.
+    categoryV1 (and isVtxCont for the signal) and on `filters` while streaming (see load()), so only
+    the component is ever in memory.
     Shifted overlay/MEC samples use the nominal hand-set POT (as v1); shifted ND their SpillPOT."""
     fam = COMPONENTS[comp]["family"]
     sample = f"{fam}_{shift}"
     if not available(sample, base):
         return None
     cols = list(dict.fromkeys((columns or (BASE_COLUMNS + PC_COLUMNS)) + ["categoryV1", "isVtxCont", "wPPFX", "wRadCorr", "wNuMM", "wXSecGenie"]))
-    d = load(sample, cols, base, filters=[("categoryV1", "==", CATEGORY[comp])] + list(filters or []))
-    m, w = component_mask_weight(comp, d)
-    out = {k: v[m] for k, v in d.items()}
-    out["w"] = (w[m] * scale(sample, base)).astype(np.float64)
+    out = load(sample, cols, base, filters=filters, row_mask=lambda g: component_mask(comp, g),
+               mask_columns=["categoryV1", "isVtxCont"])
+    out["w"] = (component_weight(comp, out) * scale(sample, base)).astype(np.float64)
     out["_sample"] = sample
     return out
+
+
+def memory_guard(default_gb=4.0):
+    """Cap this process's address space (RLIMIT_AS) so that running out of memory raises
+    MemoryError in the script instead of the kernel OOM-killing the GPVM session it runs in
+    (plots_mc.py did this three times on 2026-12-11; implementation_log entry 49).
+    NUMMFIT_MEM_GB overrides the cap (0 = no cap). Also switches pyarrow to the system allocator,
+    whose reservations count honestly against the cap. Call first thing in main()."""
+    import resource
+    gb = float(os.environ.get("NUMMFIT_MEM_GB", default_gb))
+    try:
+        import pyarrow as pa
+        pa.set_memory_pool(pa.system_memory_pool())
+    except ImportError:
+        pass
+    if gb <= 0:
+        return None
+    lim = int(gb * (1 << 30))
+    soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+    if hard != resource.RLIM_INFINITY:
+        lim = min(lim, hard)
+    resource.setrlimit(resource.RLIMIT_AS, (lim, hard))
+    return lim
 
 
 def xsec_columns(sample, base=MERGED):

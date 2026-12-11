@@ -68,6 +68,7 @@ def main():
     ap.add_argument("--scale", type=float, default=SCALE)
     ap.add_argument("--tag", default="")
     a = ap.parse_args()
+    nt.memory_guard()
     SCALE_NOW[0] = a.scale
     os.makedirs(a.out, exist_ok=True)
     cols = nt.BASE_COLUMNS + nt.PC_COLUMNS

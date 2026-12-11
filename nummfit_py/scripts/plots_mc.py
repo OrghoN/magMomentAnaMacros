@@ -76,78 +76,88 @@ def stack(ax, have, est, sel_fn, edges, per_gev=True, band=None):
     return bottom, tot2
 
 
-def region_inputs(have, est, regions, base):
-    """Background inputs per region, binned in `est` (masks always on shower calE).
-    regions: {name: (mask_fn(d) -> bool array, edges)}. Returns {name: dict(nom, mcvar, flux, det, xsec,
-    terms)}: nom per component, MC variance (sum w^2) and the systematic templates summed over the
+def region_inputs(have, specs, base):
+    """Background inputs per region, for several (estimator, region set) specs in one pass.
+    specs: {key: (est, regions)}, regions {name: (mask_fn(d) -> bool array, edges)}; binned in `est`,
+    masks always on shower calE. Returns {key: {name: dict(nom, mcvar, flux, det, xsec, terms, B)}}:
+    nom per component, MC variance (sum w^2) and the systematic templates summed over the
     backgrounds, one (up, dn) per nuisance, so each nuisance is fully correlated across components
-    (as step8_fit.py). Detector shifts and cross-section knobs enter only where collected."""
+    (as step8_fit.py). Detector shifts and cross-section knobs enter only where collected.
+
+    Memory: each shifted sample and each cross-section chunk is read once for all specs, binned,
+    and freed before the next is read (a full overlay sample is ~0.5 GB in memory). Reading them
+    once per spec and holding both sides of a shift pair OOM-killed the session three times on
+    2026-12-11 (implementation_log entry 49)."""
     bk = [c for c in nt.BKG if c in have]
     out = {}
-    for r, (fn, edges) in regions.items():
-        nb = len(edges) - 1
-        out[r] = {"edges": np.asarray(edges, float), "nom": {}, "mcvar": np.zeros(nb),
-                  "flux": [[np.zeros(nb), np.zeros(nb)] for _ in range(8)], "det": {}, "xsec": {}, "terms": ["MC stat", "flux"]}
+    for key, (est, regions) in specs.items():
+        out[key] = {}
+        for r, (fn, edges) in regions.items():
+            nb = len(edges) - 1
+            out[key][r] = {"edges": np.asarray(edges, float), "nom": {}, "mcvar": np.zeros(nb),
+                           "flux": [[np.zeros(nb), np.zeros(nb)] for _ in range(8)], "det": {}, "xsec": {},
+                           "terms": ["MC stat", "flux"]}
+
+    cells = [(est, fn, edges, out[key][r]) for key, (est, regions) in specs.items() for r, (fn, edges) in regions.items()]
+
+    def each(d):
+        """(est, edges, output dict, mask of d) for every (spec, region) cell, in `cells` order."""
+        for est, fn, edges, o in cells:
+            yield est, edges, o, fn(d)
+
     for c in bk:
         d = have[c]
-        for r, (fn, edges) in regions.items():
-            m = fn(d)
+        for est, edges, o, m in each(d):
             x, w = d[est][m], d["w"][m]
             hn, h2 = nt.binned(x, w, edges)
-            o = out[r]
             o["nom"][c] = hn
             o["mcvar"] += h2
             for k in range(8):
                 o["flux"][k][0] += nt.binned(x, w * (d[f"rPC{k}up"][m] - 1), edges)[0]
                 o["flux"][k][1] += nt.binned(x, w * (d[f"rPC{k}dn"][m] - 1), edges)[0]
-        # detector shifts (C5 for "other": total change, nominal shape)
+        # detector shifts (C5 for "other": total change, nominal shape); one side in memory at a time
         fam = nt.COMPONENTS[c]["family"]
         shifts = [(p, u, dn) for p, (u, dn) in nt.SHIFT_PAIRS[fam].items()] + [(f"os:{o}", o, None) for o in nt.SHIFT_ONESIDED[fam]]
-        for key, u, dn in shifts:
-            sides = []
+        for skey, u, dn in shifts:
+            if not nt.available(f"{fam}_{u}", base) or (dn is not None and not nt.available(f"{fam}_{dn}", base)):
+                continue
+            hs = []                                   # per side: [histogram per (spec, region)]
             for sh in (u, dn):
                 if sh is None:
-                    sides.append(None)
+                    hs.append(None)
                     continue
                 ds = nt.component(c, shift=sh, columns=nt.BASE_COLUMNS, base=base)
-                sides.append(ds)
-            if sides[0] is None or (dn is not None and sides[1] is None):
-                continue
-            for r, (fn, edges) in regions.items():
-                o = out[r]
+                hs.append([nt.binned(ds[est][m], ds["w"][m], edges)[0] for est, edges, o, m in each(ds)])
+                del ds
+            for i, (est, fn, edges, o) in enumerate(cells):
                 hn = o["nom"][c]
-                delta = []
-                for ds in sides:
-                    if ds is None:
-                        delta.append(None)
-                        continue
-                    m = fn(ds)
-                    hs = nt.binned(ds[est][m], ds["w"][m], edges)[0]
-                    delta.append(hn * (hs.sum() / hn.sum() - 1.0) if c == "obkg" and hn.sum() > 0 else hs - hn)
-                prev = o["det"].get(key)
-                o["det"][key] = delta if prev is None else [prev[0] + delta[0], None if delta[1] is None else prev[1] + delta[1]]
-        # cross-section knobs: read in chunks (selection columns + a few knobs at a time)
+                delta = [None if h is None else
+                         (hn * (h[i].sum() / hn.sum() - 1.0) if c == "obkg" and hn.sum() > 0 else h[i] - hn)
+                         for h in hs]
+                prev = o["det"].get(skey)
+                o["det"][skey] = delta if prev is None else [prev[0] + delta[0], None if delta[1] is None else prev[1] + delta[1]]
+        # cross-section knobs: read in chunks (selection columns + a few knobs at a time), once for all specs
         xs = nt.xsec_columns(d["_sample"], base)
         names = sorted({x[4:-2] for x in xs})
         for i in range(0, len(names), 12):
             chunk = names[i:i + 12]
             dx = nt.component(c, columns=nt.BASE_COLUMNS + [f"rXS_{n}{s}" for n in chunk for s in ("up", "dn")], base=base)
-            for n in chunk:
-                up, dn = dx[f"rXS_{n}up"], dx[f"rXS_{n}dn"]
-                if np.all(up == 1) and np.all(dn == 1):
-                    continue
-                for r, (fn, edges) in regions.items():
-                    m = fn(dx)
-                    x, w = dx[est][m], dx["w"][m]
-                    t = [nt.binned(x, w * (up[m] - 1), edges)[0], nt.binned(x, w * (dn[m] - 1), edges)[0]]
-                    prev = out[r]["xsec"].get(n)
-                    out[r]["xsec"][n] = t if prev is None else [prev[0] + t[0], prev[1] + t[1]]
-    for o in out.values():
-        if o["det"]:
-            o["terms"].append("detector (" + ", ".join(k.replace("os:", "") for k in o["det"]) + ")")
-        if o["xsec"]:
-            o["terms"].append(f"cross section ({len(o['xsec'])} knobs)")
-        o["B"] = sum(o["nom"].values()) if o["nom"] else np.zeros(len(o["edges"]) - 1)
+            live = [n for n in chunk if not (np.all(dx[f"rXS_{n}up"] == 1) and np.all(dx[f"rXS_{n}dn"] == 1))]
+            for est, edges, o, m in each(dx):
+                x, w = dx[est][m], dx["w"][m]
+                for n in live:
+                    t = [nt.binned(x, w * (dx[f"rXS_{n}up"][m] - 1), edges)[0],
+                         nt.binned(x, w * (dx[f"rXS_{n}dn"][m] - 1), edges)[0]]
+                    prev = o["xsec"].get(n)
+                    o["xsec"][n] = t if prev is None else [prev[0] + t[0], prev[1] + t[1]]
+            del dx
+    for regs in out.values():
+        for o in regs.values():
+            if o["det"]:
+                o["terms"].append("detector (" + ", ".join(k.replace("os:", "") for k in o["det"]) + ")")
+            if o["xsec"]:
+                o["terms"].append(f"cross section ({len(o['xsec'])} knobs)")
+            o["B"] = sum(o["nom"].values()) if o["nom"] else np.zeros(len(o["edges"]) - 1)
     return out
 
 
@@ -188,6 +198,7 @@ def main():
     ap.add_argument("--base", default=nt.MERGED)
     ap.add_argument("--out", default=os.path.join(os.path.dirname(HERE), "results", "plots"))
     a = ap.parse_args()
+    nt.memory_guard()
     os.makedirs(a.out, exist_ok=True)
     have = {}
     for c in ["sig", "ibkg", "mbkg", "obkg"]:
@@ -204,9 +215,28 @@ def main():
                    "(v1's exposure). Regions assigned by shower calE.\n",
                    f"Components: {', '.join(have)}" + (f"; not yet collected: {', '.join(missing)}." if missing else ".") + "\n"]
     sel_sr = lambda d: rg.v1_selected(d)
+
+    # sideband masks, once per dataset (cached on it; shifted samples are freed with theirs)
+    def sb_masks(d):
+        if "_sbmasks" not in d:
+            d["_sbmasks"] = rg.sideband_masks(d)[1]
+        return d["_sbmasks"]
+
+    def sbfn(reg):
+        return lambda d: sb_masks(d)[reg]
+
+    plot_regs = {reg: (sbfn(reg), FINE if reg != "SB_H" else np.arange(5, 10.01, 0.5)) for reg in rg.SIDEBANDS}
+    test_regs = {reg: (sbfn(reg), test_edges(reg)) for reg in rg.SIDEBANDS}
+    # every systematic template in one pass over the shifted samples and xsec chunks (memory: see region_inputs)
+    specs = {}
+    for est in ESTS:
+        specs[("sr", est)] = (est, {"sr": (sel_sr, FINE)})
+        specs[("plot", est)] = (est, plot_regs)
+        specs[("test", est)] = (est, test_regs)
+    rin = region_inputs(have, specs, a.base) if bkgs else {}
     for est in ESTS:
         fig, ax = ps.plt.subplots(figsize=(6.6, 4.4))
-        sr_in = region_inputs(have, est, {"sr": (sel_sr, FINE)}, a.base)["sr"] if bkgs else None
+        sr_in = rin[("sr", est)]["sr"] if bkgs else None
         stack(ax, have, est, sel_sr, FINE, band=band_of(sr_in) if sr_in else None)
         ax.set_xlabel(ps.EST_AXIS[est])
         ax.set_ylabel("Events / GeV")
@@ -431,19 +461,10 @@ def main():
 
     # sidebands
     sb_rows, sb_tests = {}, {}
-    # sideband masks once per nominal component (alive throughout, so id() is unique); shifted samples
-    # loaded inside region_inputs() compute theirs
-    masks = {id(have[c]): rg.sideband_masks(have[c])[1] for c in have}
-
-    def sbfn(reg):
-        return lambda d: masks[id(d)][reg] if id(d) in masks else rg.sideband_masks(d)[1][reg]
-
     for est in ESTS:
         n = len(rg.SIDEBANDS)
-        plot_regs = {reg: (sbfn(reg), FINE if reg != "SB_H" else np.arange(5, 10.01, 0.5)) for reg in rg.SIDEBANDS}
-        test_regs = {reg: (sbfn(reg), test_edges(reg)) for reg in rg.SIDEBANDS}
-        pin = region_inputs(have, est, plot_regs, a.base) if bkgs else {}
-        tin = region_inputs(have, est, test_regs, a.base) if bkgs else {}
+        pin = rin[("plot", est)] if bkgs else {}
+        tin = rin[("test", est)] if bkgs else {}
         sb_tests[est] = {}
         for reg, o in tin.items():
             mE, groups = stats.merge_bins(o["edges"], o["B"], 10.0)

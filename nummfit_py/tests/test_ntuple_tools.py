@@ -57,3 +57,28 @@ def test_normalisation(tmp_path):
 def test_binned_convention():
     h, _ = nt.binned(np.array([0.3, 0.30001, 0.4, 5.0, 5.0001]), np.ones(5), [0.3, 0.4, 5.0])
     assert h.tolist() == [2, 1]          # (lo, hi]: 0.3 and 5.0001 out, 0.4 in the first bin, 5.0 in the last
+
+
+def test_load_streams_row_groups_like_read_table(tmp_path):
+    """nt.load filters row group by row group (memory fix, implementation_log entry 49); it must
+    return exactly what pq.read_table(filters=...) + a row mask returned, including empty groups."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    rng = np.random.default_rng(1)
+    n = 5000
+    t = pa.table({"shwCalE": rng.uniform(0, 6, n).astype(f32), "passV1Full": rng.integers(0, 2, n).astype(np.int16),
+                  "categoryV1": np.r_[np.full(1000, 3), rng.integers(-1, 4, n - 1000)].astype(np.int32),
+                  "isVtxCont": rng.integers(0, 2, n).astype(f32), "x": np.arange(n, dtype=np.int32)})
+    d = tmp_path / "overlay_nominal"
+    d.mkdir()
+    pq.write_table(t, d / "events.parquet", row_group_size=700)      # first group has no category 1
+    filt = [("passV1Full", ">", 0.5), ("shwCalE", ">", 0.3), ("shwCalE", "<=", 5.0)]
+    got = nt.load("overlay_nominal", ["x", "shwCalE", "nope"], base=str(tmp_path), filters=filt,
+                  row_mask=lambda g: nt.component_mask("sig", g), mask_columns=["categoryV1", "isVtxCont"])
+    ref = pq.read_table(d / "events.parquet", filters=filt).to_pydict()
+    keep = (np.array(ref["categoryV1"]) == 1) & (np.array(ref["isVtxCont"]) > 0.5)
+    assert set(got) == {"x", "shwCalE"}
+    assert np.array_equal(got["x"], np.array(ref["x"])[keep]) and got["x"].dtype == np.int32
+    assert np.array_equal(got["shwCalE"], np.array(ref["shwCalE"], f32)[keep])
+    allrows = nt.load("overlay_nominal", ["x"], base=str(tmp_path))
+    assert np.array_equal(allrows["x"], np.arange(n))

@@ -47,6 +47,7 @@ def main():
     ap.add_argument("--base", default=nt.MERGED)
     ap.add_argument("--out", default=os.path.join(os.path.dirname(HERE), "results", "step6"))
     a = ap.parse_args()
+    nt.memory_guard()
     from nummfit import plotstyle as ps
     os.makedirs(a.out, exist_ok=True)
     ref = json.load(open(REF_JSON))

@@ -48,3 +48,11 @@ Outputs: `results/step6/`, `results/step7/`, `results/step8/`, `results/plots/`,
 `results/fc/`, and the collected samples in the data area.
 
 Tests: `../../.venv/bin/python -m pytest -q tests`.
+
+**Memory (shared GPVM, 11 GB for about 8 users).** `nt.load`/`nt.component` stream the parquet one
+row group at a time and apply `filters` and the component mask as they go, so the peak is the size
+of the result. Pass `filters=` whenever only selected rows are needed. The analysis scripts call
+`nt.memory_guard()` first: a 4 GB address-space cap (`NUMMFIT_MEM_GB=<GB>`, `0` = off). Running
+out of memory then raises `MemoryError` instead of the kernel killing the process, and with it
+the agent session. Peaks on the overlay: `plots_mc.py` 2.5 GB, `step8_fit.py` 1.0 GB. Background:
+`docs/implementation_log.md` entry 49.
