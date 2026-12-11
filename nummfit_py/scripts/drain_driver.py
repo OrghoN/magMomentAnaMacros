@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Unattended Stage 3b drain driver (docs/next_steps.md H5). YOU run it, in your own shell on the AL9
-host (tmux), after `source setup_nova.sh`. It refuses to act from inside the Claude sandbox.
+host, after `source setup_nova.sh`, with nohup (not tmux: the NOvA docs warn that tmux on the GPVMs is
+unreliable), and keep your Kerberos ticket alive (jobsub's vault token is in ~). It refuses to act
+from inside the Claude sandbox.
+  nohup python -I scripts/drain_driver.py run --mail ADDR >> STATE_DIR/nohup.out 2>&1 &
 
 Every POLL minutes it:
   1. reads the queue (jobsub_q, our jobs only). A failed query is never taken as an empty queue;
